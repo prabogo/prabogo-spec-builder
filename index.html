@@ -333,13 +333,13 @@
       <div class="adapter-grid" id="inboundGrid"></div>
     </div>
 
-    <!-- 3. Input Payload -->
+    <!-- 3. Payload -->
     <div class="card">
-      <div class="card-title"><span class="card-number">3</span> Input Payload</div>
-      <p class="hint">Define the input fields for each selected inbound adapter</p>
+      <div class="card-title"><span class="card-number">3</span> Payload</div>
+      <p class="hint">Define endpoint input and output fields for each selected inbound adapter</p>
       <div id="inputPayloadRoot">
         <p style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">
-          Select inbound adapters above to configure input payloads
+          Select inbound adapters above to configure payloads
         </p>
       </div>
     </div>
@@ -359,23 +359,9 @@
       <div class="mermaid-box" id="mermaidBox"><p>Diagram preview will appear here</p></div>
     </div>
 
-    <!-- 6. Output Payload -->
+    <!-- 6. Scenario Tests -->
     <div class="card">
-      <div class="card-title"><span class="card-number">6</span> Output Payload</div>
-      <table class="ftable">
-        <thead>
-          <tr>
-            <th>Field Name</th><th>Type</th><th>Description</th><th style="width:50px;"></th>
-          </tr>
-        </thead>
-        <tbody id="outputBody"></tbody>
-      </table>
-      <button class="btn btn-outline" onclick="addOutputRow()">+ Add Field</button>
-    </div>
-
-    <!-- 7. Scenario Tests -->
-    <div class="card">
-      <div class="card-title"><span class="card-number">7</span> Scenario Tests</div>
+      <div class="card-title"><span class="card-number">6</span> Scenario Tests</div>
       <div id="scenariosRoot"></div>
       <button class="btn btn-outline" onclick="addScenario()">+ Add Scenario</button>
     </div>
@@ -437,8 +423,7 @@ const FIELD_TYPES = ['string','int','int64','float64','bool','[]string','[]int',
 const state = {
   inbound:  [],          // selected inbound adapter ids
   outbound: [],          // selected outbound adapter ids
-  payloads: {},          // { [adapterId]: { operations:[{id,name,config,fields}], _opSeq:number } }
-  output:   [],          // [ {name,type,desc} ]
+  payloads: {},          // { [adapterId]: { operations:[{id,name,config,inputFields,outputFields}], _opSeq:number } }
   scenarios:[],          // [ {id,name,input,output,description} ]
   _scenarioSeq: 0,
 };
@@ -451,7 +436,6 @@ let _mermaidTimer = null;
 (function init() {
   buildAdapterGrid('inboundGrid',  INBOUND,  toggleInbound);
   buildAdapterGrid('outboundGrid', OUTBOUND, toggleOutbound);
-  addOutputRow();
   addScenario();
 
   // Default mermaid starter
@@ -508,7 +492,7 @@ function toggleOutbound(id) {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   INPUT PAYLOAD SECTIONS
+  PAYLOAD SECTIONS
 ───────────────────────────────────────────────────────────── */
 function renderPayloadSections() {
   const root = document.getElementById('inputPayloadRoot');
@@ -516,7 +500,7 @@ function renderPayloadSections() {
 
   if (state.inbound.length === 0) {
     root.innerHTML = `<p style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">
-      Select inbound adapters above to configure input payloads</p>`;
+      Select inbound adapters above to configure payloads</p>`;
     return;
   }
 
@@ -564,8 +548,11 @@ function createOperation(adapterId, opId) {
     id: opId,
     name: '',
     config: defaultConfig(adapterId),
-    fields: [
+    inputFields: [
       { name:'', type:'string', required: true, description:'' }
+    ],
+    outputFields: [
+      { name:'', type:'string', description:'' }
     ],
   };
 }
@@ -624,6 +611,7 @@ function appendOperationSection(adapterId, operation, index, opsRoot) {
         oninput="onOperationName('${adapterId}', ${opId}, this.value)" />
     </div>
     ${adapterConfigHTML(adapterId, opId)}
+    <label style="margin-bottom:6px;">Input Fields</label>
     <table class="ftable">
       <thead>
         <tr>
@@ -631,20 +619,40 @@ function appendOperationSection(adapterId, operation, index, opsRoot) {
           <th>Description</th><th style="width:48px;"></th>
         </tr>
       </thead>
-      <tbody id="tbody-${adapterId}-${opId}"></tbody>
+      <tbody id="tbody-input-${adapterId}-${opId}"></tbody>
     </table>
     <button class="btn btn-outline" style="margin-top:4px;" onclick="addInputField('${adapterId}', ${opId})">+ Add Field</button>`;
+
+  op.innerHTML += `
+    <div style="height:10px;"></div>
+    <label style="margin-bottom:6px;">Output Fields</label>
+    <table class="ftable">
+      <thead>
+        <tr>
+          <th>Field Name</th><th>Type</th><th>Description</th><th style="width:48px;"></th>
+        </tr>
+      </thead>
+      <tbody id="tbody-output-${adapterId}-${opId}"></tbody>
+    </table>
+    <button class="btn btn-outline" style="margin-top:4px;" onclick="addEndpointOutputField('${adapterId}', ${opId})">+ Add Field</button>`;
   opsRoot.appendChild(op);
 
   const opNameEl = document.getElementById(`opname-${adapterId}-${opId}`);
   if (opNameEl) opNameEl.value = operation.name || '';
   restoreAdapterConfig(adapterId, opId, operation.config || {});
 
-  const fields = Array.isArray(operation.fields) ? operation.fields : [];
-  if (fields.length > 0) {
-    fields.forEach(f => appendInputRow(adapterId, opId, f));
+  const inputFields = Array.isArray(operation.inputFields) ? operation.inputFields : [];
+  if (inputFields.length > 0) {
+    inputFields.forEach(f => appendInputRow(adapterId, opId, f));
   } else {
     addInputField(adapterId, opId);
+  }
+
+  const outputFields = Array.isArray(operation.outputFields) ? operation.outputFields : [];
+  if (outputFields.length > 0) {
+    outputFields.forEach(f => appendEndpointOutputRow(adapterId, opId, f));
+  } else {
+    addEndpointOutputField(adapterId, opId);
   }
 }
 
@@ -671,8 +679,7 @@ function adapterConfigHTML(adapterId, opId) {
           <input type="text" id="cfg-http-${opId}-path" placeholder="/api/v1/resource"
             oninput="saveCfg('http',${opId},'path',this.value);sync()" />
         </div>
-      </div>
-      <label style="margin-bottom:6px;">Request Body Fields</label>`;
+      </div>`;
 
     case 'rabbitmq': return `
       <div class="row fg">
@@ -686,32 +693,28 @@ function adapterConfigHTML(adapterId, opId) {
           <input type="text" id="cfg-rabbitmq-${opId}-queue" placeholder="routing.key"
             oninput="saveCfg('rabbitmq',${opId},'queue',this.value);sync()" />
         </div>
-      </div>
-      <label style="margin-bottom:6px;">Message Payload Fields</label>`;
+      </div>`;
 
     case 'command': return `
       <div class="fg">
         <label>Command Name</label>
         <input type="text" id="cfg-command-${opId}-name" placeholder="e.g., publish_user_event"
           oninput="saveCfg('command',${opId},'name',this.value);sync()" />
-      </div>
-      <label style="margin-bottom:6px;">Arguments / Flags</label>`;
+      </div>`;
 
     case 'temporal': return `
       <div class="fg">
         <label>Workflow Name</label>
         <input type="text" id="cfg-temporal-${opId}-workflowName" placeholder="e.g., ProcessOrderWorkflow"
           oninput="saveCfg('temporal',${opId},'workflowName',this.value);sync()" />
-      </div>
-      <label style="margin-bottom:6px;">Workflow Input Fields</label>`;
+      </div>`;
 
     case 'mcp': return `
       <div class="fg">
         <label>Tool Name</label>
         <input type="text" id="cfg-mcp-${opId}-toolName" placeholder="e.g., create_user"
           oninput="saveCfg('mcp',${opId},'toolName',this.value);sync()" />
-      </div>
-      <label style="margin-bottom:6px;">Tool Input Fields</label>`;
+      </div>`;
 
     default: return '';
   }
@@ -744,13 +747,14 @@ function addInputField(adapterId, opId) {
   const op = getOperation(adapterId, opId);
   if (!op) return;
   const field = { name:'', type:'string', required: true, description:'' };
-  op.fields.push(field);
+  if (!Array.isArray(op.inputFields)) op.inputFields = [];
+  op.inputFields.push(field);
   appendInputRow(adapterId, opId, field);
   sync();
 }
 
 function appendInputRow(adapterId, opId, fieldData) {
-  const tbody = document.getElementById(`tbody-${adapterId}-${opId}`);
+  const tbody = document.getElementById(`tbody-input-${adapterId}-${opId}`);
   if (!tbody) return;
   const tr = document.createElement('tr');
   tr.innerHTML = `
@@ -761,7 +765,7 @@ function appendInputRow(adapterId, opId, fieldData) {
           onchange="onInputField('${adapterId}', ${opId}, this, 'required')" /></td>
     <td><input type="text" placeholder="Description" value="${esc(fieldData.description)}"
           oninput="onInputField('${adapterId}', ${opId}, this, 'description')" /></td>
-    <td><button class="btn btn-ghost-danger" onclick="removeRow(this, '${adapterId}', ${opId}, true)">✕</button></td>`;
+    <td><button class="btn btn-ghost-danger" onclick="removeRow(this, '${adapterId}', ${opId}, 'input')">✕</button></td>`;
   tbody.appendChild(tr);
 }
 
@@ -771,48 +775,62 @@ function onInputField(adapterId, opId, el, key) {
   const row    = el.closest('tr');
   const tbody  = row.parentElement;
   const rowIdx = Array.from(tbody.rows).indexOf(row);
-  const fields = op.fields;
-  if (!fields[rowIdx]) fields[rowIdx] = {};
-  fields[rowIdx][key] = (key === 'required') ? el.checked : el.value;
+  if (!Array.isArray(op.inputFields)) op.inputFields = [];
+  if (!op.inputFields[rowIdx]) op.inputFields[rowIdx] = {};
+  op.inputFields[rowIdx][key] = (key === 'required') ? el.checked : el.value;
   sync();
 }
 
-function removeRow(btn, adapterId, opId, isInput) {
+function addEndpointOutputField(adapterId, opId) {
+  const op = getOperation(adapterId, opId);
+  if (!op) return;
+  const field = { name:'', type:'string', description:'' };
+  if (!Array.isArray(op.outputFields)) op.outputFields = [];
+  op.outputFields.push(field);
+  appendEndpointOutputRow(adapterId, opId, field);
+  sync();
+}
+
+function appendEndpointOutputRow(adapterId, opId, fieldData) {
+  const tbody = document.getElementById(`tbody-output-${adapterId}-${opId}`);
+  if (!tbody) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" placeholder="field_name" value="${esc(fieldData.name)}"
+          oninput="onEndpointOutputField('${adapterId}', ${opId}, this, 'name')" /></td>
+    <td>${typeSelect(fieldData.type || 'string', `onEndpointOutputField('${adapterId}', ${opId}, this, 'type')`)}</td>
+    <td><input type="text" placeholder="Description" value="${esc(fieldData.description)}"
+          oninput="onEndpointOutputField('${adapterId}', ${opId}, this, 'description')" /></td>
+    <td><button class="btn btn-ghost-danger" onclick="removeRow(this, '${adapterId}', ${opId}, 'output')">✕</button></td>`;
+  tbody.appendChild(tr);
+}
+
+function onEndpointOutputField(adapterId, opId, el, key) {
+  const op = getOperation(adapterId, opId);
+  if (!op) return;
+  const row = el.closest('tr');
+  const tbody = row.parentElement;
+  const rowIdx = Array.from(tbody.rows).indexOf(row);
+  if (!Array.isArray(op.outputFields)) op.outputFields = [];
+  if (!op.outputFields[rowIdx]) op.outputFields[rowIdx] = {};
+  op.outputFields[rowIdx][key] = el.value;
+  sync();
+}
+
+function removeRow(btn, adapterId, opId, fieldKind) {
   const row    = btn.closest('tr');
   const tbody  = row.parentElement;
   const rowIdx = Array.from(tbody.rows).indexOf(row);
   row.remove();
-  if (isInput) {
-    const op = getOperation(adapterId, opId);
-    if (op) op.fields.splice(rowIdx, 1);
-  } else if (!isInput) {
-    state.output.splice(rowIdx, 1);
+  const op = getOperation(adapterId, opId);
+  if (!op) return;
+  if (fieldKind === 'input') {
+    if (!Array.isArray(op.inputFields)) op.inputFields = [];
+    op.inputFields.splice(rowIdx, 1);
+  } else if (fieldKind === 'output') {
+    if (!Array.isArray(op.outputFields)) op.outputFields = [];
+    op.outputFields.splice(rowIdx, 1);
   }
-  sync();
-}
-
-/* ─────────────────────────────────────────────────────────────
-   OUTPUT PAYLOAD
-───────────────────────────────────────────────────────────── */
-function addOutputRow() {
-  const tbody = document.getElementById('outputBody');
-  const rowIdx = tbody.rows.length;
-  state.output.push({ name:'', type:'string', description:'' });
-  const tr = document.createElement('tr');
-  tr.innerHTML = `
-    <td><input type="text" placeholder="field_name" oninput="onOutputField(this,'name')" /></td>
-    <td>${typeSelect('string', "onOutputField(this,'type')")}</td>
-    <td><input type="text" placeholder="Description" oninput="onOutputField(this,'description')" /></td>
-    <td><button class="btn btn-ghost-danger" onclick="removeRow(this, null, null, false)">✕</button></td>`;
-  tbody.appendChild(tr);
-}
-
-function onOutputField(el, key) {
-  const row    = el.closest('tr');
-  const tbody  = row.parentElement;
-  const rowIdx = Array.from(tbody.rows).indexOf(row);
-  if (!state.output[rowIdx]) state.output[rowIdx] = {};
-  state.output[rowIdx][key] = el.value;
   sync();
 }
 
@@ -935,13 +953,13 @@ function generateMarkdown() {
   }
   md += '\n';
 
-  // Input payloads
-  md += `## Input Payload\n\n`;
+  // Payload
+  md += `## Payload\n\n`;
   if (state.inbound.length) {
     state.inbound.forEach(id => {
       const a = INBOUND.find(x => x.id === id);
       const operations = state.payloads[id]?.operations || [];
-      md += `### ${a.icon} ${a.name} Input\n\n`;
+      md += `### ${a.icon} ${a.name} Payload\n\n`;
 
       if (!operations.length) {
         md += `*(no endpoints defined)*\n\n`;
@@ -951,17 +969,31 @@ function generateMarkdown() {
       operations.forEach((op, idx) => {
         const opName = op.name?.trim() || `Endpoint ${idx + 1}`;
         const detail = operationDetailText(id, op.config || {});
-        const fields = (op.fields || []).filter(f => f.name);
+        const inputFields = (op.inputFields || []).filter(f => f.name);
+        const outputFields = (op.outputFields || []).filter(f => f.name);
 
         md += `#### ${opName}${detail}\n\n`;
-        if (fields.length) {
+        md += `**Input Fields**\n\n`;
+        if (inputFields.length) {
           md += `| Field | Type | Required | Description |\n`;
           md += `|-------|------|:--------:|-------------|\n`;
-          fields.forEach(f => {
+          inputFields.forEach(f => {
             md += `| \`${f.name}\` | \`${f.type || 'string'}\` | ${f.required !== false ? '✓' : '✗'} | ${f.description || ''} |\n`;
           });
         } else {
-          md += `*(no fields defined)*\n`;
+          md += `*(no input fields defined)*\n`;
+        }
+        md += '\n';
+
+        md += `**Output Fields**\n\n`;
+        if (outputFields.length) {
+          md += `| Field | Type | Description |\n`;
+          md += `|-------|------|-------------|\n`;
+          outputFields.forEach(f => {
+            md += `| \`${f.name}\` | \`${f.type || 'string'}\` | ${f.description || ''} |\n`;
+          });
+        } else {
+          md += `*(no output fields defined)*\n`;
         }
         md += '\n';
       });
@@ -991,20 +1023,6 @@ function generateMarkdown() {
   } else {
     md += `*(no business logic defined)*\n\n`;
   }
-
-  // Output payload
-  md += `## Output Payload\n\n`;
-  const outFields = state.output.filter(f => f.name);
-  if (outFields.length) {
-    md += `| Field | Type | Description |\n`;
-    md += `|-------|------|-------------|\n`;
-    outFields.forEach(f => {
-      md += `| \`${f.name}\` | \`${f.type || 'string'}\` | ${f.description || ''} |\n`;
-    });
-  } else {
-    md += `*(no output fields defined)*\n`;
-  }
-  md += '\n';
 
   // Test scenarios
   md += `## Test Scenarios\n\n`;
