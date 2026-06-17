@@ -54,7 +54,7 @@ open public/index.html
 
 The generated spec uses this structure:
 
-```markdown
+````markdown
 # Feature: <feature name>
 
 ## Goal
@@ -94,7 +94,7 @@ flowchart TD
 ### Scenario 1: <name>
 <optional description>
 
-**Adapter:** <Adapter> → <Endpoint>
+**Adapter:** <Adapter → Endpoint>
 
 **Input Payload:**
 ```json
@@ -109,7 +109,7 @@ flowchart TD
   "result": "ok"
 }
 ```
-```
+````
 
 ## Import Notes
 
