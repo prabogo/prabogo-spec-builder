@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prabogo Spec Builder</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary:       #2563eb;
+      --primary-dark:  #1d4ed8;
+      --success:       #16a34a;
+      --danger:        #dc2626;
+      --bg:            #f1f5f9;
+      --surface:       #ffffff;
+      --border:        #e2e8f0;
+      --text:          #0f172a;
+      --muted:         #64748b;
+      --radius:        10px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ─────────────────────────────── */
+    .app-header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      color: #fff;
+      padding: 18px 28px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 20px rgba(37,99,235,.35);
+      z-index: 10;
+    }
+    .app-header-logo { font-size: 28px; }
+    .app-header h1  { font-size: 20px; font-weight: 700; }
+    .app-header p   { font-size: 13px; opacity: .75; margin-top: 2px; }
+
+    /* ── Split layout ───────────────────────── */
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .form-pane, .preview-pane {
+      height: calc(100vh - 72px);
+      overflow-y: auto;
+    }
+
+    .form-pane   { padding: 24px 28px; }
+    .preview-pane {
+      background: #1e293b;
+      padding: 24px 28px;
+      border-left: 1px solid #0f172a;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Section card ───────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.05);
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .card-number {
+      width: 22px; height: 22px;
+      background: var(--primary);
+      color: #fff;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .hint { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+
+    /* ── Form elements ──────────────────────── */
+    label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+
+    input[type="text"], select, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface);
+      transition: border-color .2s, box-shadow .2s;
+      outline: none;
+    }
+    input[type="text"]:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+    }
+    textarea { resize: vertical; min-height: 72px; }
+    textarea.code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      min-height: 140px;
+      background: #f8fafc;
+    }
+
+    .fg { margin-bottom: 14px; }
+    .row { display: flex; gap: 10px; }
+    .row > * { flex: 1; }
+
+    /* ── Adapter checkboxes ─────────────────── */
+    .adapter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: 8px; }
+
+    .adapter-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all .2s;
+      user-select: none;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .adapter-chip:hover { border-color: var(--primary); background: rgba(37,99,235,.04); }
+    .adapter-chip.on    { border-color: var(--primary); background: rgba(37,99,235,.08); }
+    .adapter-chip input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); }
+    .chip-icon { font-size: 17px; }
+
+    /* ── Payload sub-section ────────────────── */
+    .payload-block {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 14px;
+      background: #fafbfc;
+    }
+    .payload-block-title {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 600;
+      color: var(--primary); margin-bottom: 12px;
+    }
+
+    /* ── Field table ────────────────────────── */
+    .ftable { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .ftable th {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .04em;
+      padding: 6px 8px; text-align: left;
+      background: #f1f5f9; border: 1px solid var(--border);
+    }
+    .ftable td { padding: 4px 6px; border: 1px solid var(--border); vertical-align: middle; }
+    .ftable td input, .ftable td select {
+      width: 100%; border: none; outline: none; background: transparent; font-size: 12px; padding: 4px 6px;
+    }
+    .ftable td input:focus { background: rgba(37,99,235,.06); border-radius: 4px; }
+    .ftable td.center { text-align: center; }
+    .ftable td input[type="checkbox"] { width: auto; }
+
+    /* ── Buttons ────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 14px; border-radius: 7px; font-size: 12px;
+      font-weight: 500; cursor: pointer; border: none;
+      font-family: inherit; transition: all .15s;
+    }
+    .btn-primary  { background: var(--primary); color: #fff; }
+    .btn-primary:hover  { background: var(--primary-dark); }
+    .btn-success  { background: var(--success); color: #fff; }
+    .btn-success:hover  { filter: brightness(1.1); }
+    .btn-outline  { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .btn-outline:hover  { border-color: var(--primary); color: var(--primary); }
+    .btn-ghost-danger {
+      background: transparent; border: 1px solid #fecaca;
+      color: var(--danger); padding: 3px 7px; font-size: 11px;
+    }
+    .btn-ghost-danger:hover { background: #fee2e2; }
+
+    /* ── Scenario ───────────────────────────── */
+    .scenario-card {
+      border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px; margin-bottom: 12px; background: #fafbfc;
+    }
+    .scenario-card-header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+    }
+    .scenario-card-title { font-size: 13px; font-weight: 600; }
+
+    /* ── Mermaid preview (inline) ───────────── */
+    .mermaid-box {
+      background: #fff; border-radius: 8px; padding: 16px;
+      margin-top: 10px; text-align: center; min-height: 80px;
+      border: 1px solid var(--border);
+    }
+    .mermaid-box p { font-size: 12px; color: var(--muted); }
+
+    /* ── Preview pane ───────────────────────── */
+    .preview-header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+    }
+    .preview-header h2 { font-size: 15px; font-weight: 600; color: #fff; }
+    .preview-actions { display: flex; gap: 8px; }
+
+    .tabs {
+      display: flex; gap: 2px; background: rgba(255,255,255,.1);
+      border-radius: 7px; padding: 3px; margin-bottom: 14px;
+    }
+    .tab {
+      padding: 5px 16px; border-radius: 5px; font-size: 12px; font-weight: 500;
+      cursor: pointer; color: rgba(255,255,255,.55); transition: all .2s;
+    }
+    .tab.active { background: #fff; color: var(--text); }
+
+    .tab-body { flex: 1; overflow-y: auto; }
+
+    #mdPanel {
+      background: rgba(255,255,255,.06); border-radius: 8px; padding: 16px;
+      font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.8;
+      color: #cbd5e1; white-space: pre-wrap; word-break: break-word;
+    }
+
+    #diagPanel {
+      background: #fff; border-radius: 8px; padding: 16px; text-align: center;
+    }
+
+    /* ── Responsive ─────────────────────────── */
+    @media (max-width: 960px) {
+      .split { grid-template-columns: 1fr; }
+      .form-pane, .preview-pane { height: auto; overflow-y: visible; }
+      .preview-pane { height: 80vh; }
+    }
+
+    /* badge colors */
+    .badge { display: inline-block; padding: 1px 7px; border-radius: 12px; font-size: 10px; font-weight: 700; }
+    .badge-http      { background: #dcfce7; color: #15803d; }
+    .badge-rabbitmq  { background: #ffedd5; color: #c2410c; }
+    .badge-command   { background: #ede9fe; color: #6d28d9; }
+    .badge-temporal  { background: #e0f2fe; color: #0369a1; }
+    .badge-mcp       { background: #fce7f3; color: #be185d; }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="app-header">
+  <span class="app-header-logo">📋</span>
+  <div>
+    <h1>Prabogo Spec Builder</h1>
+    <p>Generate spec-driven development documentation for your Prabogo features</p>
+  </div>
+</header>
+
+<div class="split">
+
+  <!-- ══════════════ FORM PANE ══════════════ -->
+  <div class="form-pane">
+
+    <!-- 1. Basic Info -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">1</span> Basic Information</div>
+      <div class="fg">
+        <label>Feature Name *</label>
+        <input type="text" id="featureName" placeholder="e.g., User Registration" oninput="sync()" />
+      </div>
+      <div class="fg">
+        <label>Goal *</label>
+        <textarea id="goal" placeholder="Describe the purpose and objective of this feature…" oninput="sync()"></textarea>
+      </div>
+    </div>
+
+    <!-- 2. Inbound Adapters -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">2</span> Inbound Adapters</div>
+      <p class="hint">Select how this feature receives input (multiple allowed)</p>
+      <div class="adapter-grid" id="inboundGrid"></div>
+    </div>
+
+    <!-- 3. Input Payload -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">3</span> Input Payload</div>
+      <p class="hint">Define the input fields for each selected inbound adapter</p>
+      <div id="inputPayloadRoot">
+        <p style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">
+          Select inbound adapters above to configure input payloads
+        </p>
+      </div>
+    </div>
+
+    <!-- 4. Outbound Adapters -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">4</span> Outbound Adapters</div>
+      <p class="hint">Select external systems this feature interacts with</p>
+      <div class="adapter-grid" id="outboundGrid"></div>
+    </div>
+
+    <!-- 5. Business Logic -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">5</span> Business Logic</div>
+      <p class="hint">Write a <a href="https://mermaid.js.org/syntax/flowchart.html" target="_blank" style="color:var(--primary);">Mermaid flowchart</a> — live diagram updates below</p>
+      <textarea class="code" id="businessLogic" oninput="syncMermaid(); sync()"></textarea>
+      <div class="mermaid-box" id="mermaidBox"><p>Diagram preview will appear here</p></div>
+    </div>
+
+    <!-- 6. Output Payload -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">6</span> Output Payload</div>
+      <table class="ftable">
+        <thead>
+          <tr>
+            <th>Field Name</th><th>Type</th><th>Description</th><th style="width:50px;"></th>
+          </tr>
+        </thead>
+        <tbody id="outputBody"></tbody>
+      </table>
+      <button class="btn btn-outline" onclick="addOutputRow()">+ Add Field</button>
+    </div>
+
+    <!-- 7. Scenario Tests -->
+    <div class="card">
+      <div class="card-title"><span class="card-number">7</span> Scenario Tests</div>
+      <div id="scenariosRoot"></div>
+      <button class="btn btn-outline" onclick="addScenario()">+ Add Scenario</button>
+    </div>
+
+  </div><!-- /form-pane -->
+
+  <!-- ══════════════ PREVIEW PANE ══════════════ -->
+  <div class="preview-pane">
+    <div class="preview-header">
+      <h2>📄 Spec Preview</h2>
+      <div class="preview-actions">
+        <button class="btn btn-primary" onclick="copyMd(event)">📋 Copy</button>
+        <button class="btn btn-success" onclick="downloadMd()">⬇ Download</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" id="tab-md"    onclick="showTab('md')">Markdown</div>
+      <div class="tab"        id="tab-diag"  onclick="showTab('diag')">Diagram</div>
+    </div>
+
+    <div class="tab-body">
+      <div id="mdPanel"></div>
+      <div id="diagPanel" style="display:none;">
+        <p style="color:var(--muted);font-size:13px;">Add flowchart code in section 5 to see the diagram</p>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /split -->
+
+<script>
+/* ─────────────────────────────────────────────────────────────
+   CONFIG
+───────────────────────────────────────────────────────────── */
+mermaid.initialize({ startOnLoad: false, theme: 'default' });
+
+const INBOUND = [
+  { id: 'http',     name: 'HTTP (Fiber)',                icon: '🌐', badge: 'badge-http',     label: 'HTTP'     },
+  { id: 'rabbitmq', name: 'RabbitMQ Message',            icon: '📨', badge: 'badge-rabbitmq', label: 'RABBITMQ' },
+  { id: 'command',  name: 'Command (CLI)',               icon: '⌨️',  badge: 'badge-command',  label: 'COMMAND'  },
+  { id: 'temporal', name: 'Temporal Workflow Worker',    icon: '⏱️',  badge: 'badge-temporal', label: 'TEMPORAL' },
+  { id: 'mcp',      name: 'MCP (Model Context Protocol)',icon: '🤖', badge: 'badge-mcp',      label: 'MCP'      },
+];
+
+const OUTBOUND = [
+  { id: 'postgres',     name: 'PostgreSQL Database',        icon: '🐘' },
+  { id: 'http_out',     name: 'HTTP (External)',             icon: '🔗' },
+  { id: 'rabbitmq_out', name: 'RabbitMQ Publisher',         icon: '📤' },
+  { id: 'redis',        name: 'Redis Cache',                icon: '⚡' },
+  { id: 'temporal_out', name: 'Temporal Workflow Starter',  icon: '🔄' },
+];
+
+const FIELD_TYPES = ['string','int','int64','float64','bool','[]string','[]int','object','[]object','time.Time','uuid.UUID'];
+
+/* ─────────────────────────────────────────────────────────────
+   STATE
+───────────────────────────────────────────────────────────── */
+const state = {
+  inbound:  [],          // selected inbound adapter ids
+  outbound: [],          // selected outbound adapter ids
+  payloads: {},          // { [adapterId]: { config:{}, fields:[] } }
+  output:   [],          // [ {name,type,desc} ]
+  scenarios:[],          // [ {id,name,input,output,description} ]
+  _scenarioSeq: 0,
+};
+
+let _mermaidTimer = null;
+
+/* ─────────────────────────────────────────────────────────────
+   BOOT
+───────────────────────────────────────────────────────────── */
+(function init() {
+  buildAdapterGrid('inboundGrid',  INBOUND,  toggleInbound);
+  buildAdapterGrid('outboundGrid', OUTBOUND, toggleOutbound);
+  addOutputRow();
+  addScenario();
+
+  // Default mermaid starter
+  document.getElementById('businessLogic').value =
+`flowchart TD
+    A[Receive Request] --> B{Validate Input}
+    B -->|Valid| C[Process Business Logic]
+    B -->|Invalid| D[Return Validation Error]
+    C --> E[Interact with Outbound Adapters]
+    E --> F[Build Response]
+    F --> G[Return Success Response]`;
+
+  syncMermaid();
+  sync();
+})();
+
+/* ─────────────────────────────────────────────────────────────
+   ADAPTER GRIDS
+───────────────────────────────────────────────────────────── */
+function buildAdapterGrid(containerId, adapters, toggleFn) {
+  const grid = document.getElementById(containerId);
+  adapters.forEach(a => {
+    const lbl = document.createElement('label');
+    lbl.className = 'adapter-chip';
+    lbl.id = `chip-${a.id}`;
+    lbl.innerHTML = `
+      <input type="checkbox" id="chk-${a.id}" />
+      <span class="chip-icon">${a.icon}</span>
+      <span>${a.name}</span>`;
+    lbl.querySelector('input').addEventListener('change', () => toggleFn(a.id));
+    grid.appendChild(lbl);
+  });
+}
+
+function toggleInbound(id) {
+  const on = document.getElementById(`chk-${id}`).checked;
+  document.getElementById(`chip-${id}`).classList.toggle('on', on);
+  if (on) {
+    if (!state.inbound.includes(id)) state.inbound.push(id);
+    if (!state.payloads[id]) state.payloads[id] = { config: {}, fields: [] };
+  } else {
+    state.inbound = state.inbound.filter(x => x !== id);
+  }
+  renderPayloadSections();
+  sync();
+}
+
+function toggleOutbound(id) {
+  const on = document.getElementById(`chk-${id}`).checked;
+  document.getElementById(`chip-${id}`).classList.toggle('on', on);
+  if (on) { if (!state.outbound.includes(id)) state.outbound.push(id); }
+  else     { state.outbound = state.outbound.filter(x => x !== id); }
+  sync();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   INPUT PAYLOAD SECTIONS
+───────────────────────────────────────────────────────────── */
+function renderPayloadSections() {
+  const root = document.getElementById('inputPayloadRoot');
+  root.innerHTML = '';
+
+  if (state.inbound.length === 0) {
+    root.innerHTML = `<p style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">
+      Select inbound adapters above to configure input payloads</p>`;
+    return;
+  }
+
+  state.inbound.forEach(id => {
+    const adapter = INBOUND.find(a => a.id === id);
+    const block = document.createElement('div');
+    block.className = 'payload-block';
+    block.id = `payload-${id}`;
+    block.innerHTML = `
+      <div class="payload-block-title">
+        ${adapter.icon} ${adapter.name}
+        <span class="badge ${adapter.badge}">${adapter.label}</span>
+      </div>
+      ${adapterConfigHTML(id, adapter)}
+      <table class="ftable">
+        <thead>
+          <tr>
+            <th>Field Name</th><th>Type</th><th style="width:70px;text-align:center;">Required</th>
+            <th>Description</th><th style="width:48px;"></th>
+          </tr>
+        </thead>
+        <tbody id="tbody-${id}"></tbody>
+      </table>
+      <button class="btn btn-outline" style="margin-top:4px;" onclick="addInputField('${id}')">+ Add Field</button>`;
+    root.appendChild(block);
+
+    // Restore existing fields
+    const pld = state.payloads[id];
+    if (pld.fields.length > 0) {
+      pld.fields.forEach(f => appendInputRow(id, f));
+    } else {
+      addInputField(id);
+    }
+
+    // Restore config values
+    restoreAdapterConfig(id, pld.config);
+  });
+}
+
+function adapterConfigHTML(id) {
+  switch (id) {
+    case 'http': return `
+      <div class="row fg">
+        <div style="flex:0 0 130px;">
+          <label>HTTP Method</label>
+          <select id="cfg-http-method" onchange="saveCfg('http','method',this.value);sync()">
+            <option>POST</option><option>GET</option><option>PUT</option>
+            <option>PATCH</option><option>DELETE</option>
+          </select>
+        </div>
+        <div>
+          <label>Endpoint Path</label>
+          <input type="text" id="cfg-http-path" placeholder="/api/v1/resource"
+            oninput="saveCfg('http','path',this.value);sync()" />
+        </div>
+      </div>
+      <label style="margin-bottom:6px;">Request Body Fields</label>`;
+
+    case 'rabbitmq': return `
+      <div class="row fg">
+        <div>
+          <label>Exchange</label>
+          <input type="text" id="cfg-rabbitmq-exchange" placeholder="exchange.name"
+            oninput="saveCfg('rabbitmq','exchange',this.value);sync()" />
+        </div>
+        <div>
+          <label>Routing Key / Queue</label>
+          <input type="text" id="cfg-rabbitmq-queue" placeholder="routing.key"
+            oninput="saveCfg('rabbitmq','queue',this.value);sync()" />
+        </div>
+      </div>
+      <label style="margin-bottom:6px;">Message Payload Fields</label>`;
+
+    case 'command': return `
+      <div class="fg">
+        <label>Command Name</label>
+        <input type="text" id="cfg-command-name" placeholder="e.g., publish_user_event"
+          oninput="saveCfg('command','name',this.value);sync()" />
+      </div>
+      <label style="margin-bottom:6px;">Arguments / Flags</label>`;
+
+    case 'temporal': return `
+      <div class="fg">
+        <label>Workflow Name</label>
+        <input type="text" id="cfg-temporal-workflowName" placeholder="e.g., ProcessOrderWorkflow"
+          oninput="saveCfg('temporal','workflowName',this.value);sync()" />
+      </div>
+      <label style="margin-bottom:6px;">Workflow Input Fields</label>`;
+
+    case 'mcp': return `
+      <div class="fg">
+        <label>Tool Name</label>
+        <input type="text" id="cfg-mcp-toolName" placeholder="e.g., create_user"
+          oninput="saveCfg('mcp','toolName',this.value);sync()" />
+      </div>
+      <label style="margin-bottom:6px;">Tool Input Fields</label>`;
+
+    default: return '';
+  }
+}
+
+function restoreAdapterConfig(id, config) {
+  Object.entries(config).forEach(([key, val]) => {
+    const el = document.getElementById(`cfg-${id}-${key}`);
+    if (el) el.value = val;
+  });
+}
+
+function saveCfg(adapterId, key, value) {
+  if (!state.payloads[adapterId]) state.payloads[adapterId] = { config:{}, fields:[] };
+  state.payloads[adapterId].config[key] = value;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   INPUT FIELD ROWS
+───────────────────────────────────────────────────────────── */
+function addInputField(adapterId) {
+  const field = { name:'', type:'string', required: true, description:'' };
+  state.payloads[adapterId].fields.push(field);
+  appendInputRow(adapterId, field);
+  sync();
+}
+
+function appendInputRow(adapterId, fieldData) {
+  const tbody = document.getElementById(`tbody-${adapterId}`);
+  if (!tbody) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" placeholder="field_name" value="${esc(fieldData.name)}"
+          oninput="onInputField('${adapterId}', this, 'name')" /></td>
+    <td>${typeSelect(fieldData.type, `onInputField('${adapterId}', this, 'type')`)}</td>
+    <td class="center"><input type="checkbox" ${fieldData.required !== false ? 'checked' : ''}
+          onchange="onInputField('${adapterId}', this, 'required')" /></td>
+    <td><input type="text" placeholder="Description" value="${esc(fieldData.description)}"
+          oninput="onInputField('${adapterId}', this, 'description')" /></td>
+    <td><button class="btn btn-ghost-danger" onclick="removeRow(this, '${adapterId}', true)">✕</button></td>`;
+  tbody.appendChild(tr);
+}
+
+function onInputField(adapterId, el, key) {
+  const row    = el.closest('tr');
+  const tbody  = row.parentElement;
+  const rowIdx = Array.from(tbody.rows).indexOf(row);
+  const fields = state.payloads[adapterId].fields;
+  if (!fields[rowIdx]) fields[rowIdx] = {};
+  fields[rowIdx][key] = (key === 'required') ? el.checked : el.value;
+  sync();
+}
+
+function removeRow(btn, adapterId, isInput) {
+  const row    = btn.closest('tr');
+  const tbody  = row.parentElement;
+  const rowIdx = Array.from(tbody.rows).indexOf(row);
+  row.remove();
+  if (isInput && state.payloads[adapterId]) {
+    state.payloads[adapterId].fields.splice(rowIdx, 1);
+  } else if (!isInput) {
+    state.output.splice(rowIdx, 1);
+  }
+  sync();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   OUTPUT PAYLOAD
+───────────────────────────────────────────────────────────── */
+function addOutputRow() {
+  const tbody = document.getElementById('outputBody');
+  const rowIdx = tbody.rows.length;
+  state.output.push({ name:'', type:'string', description:'' });
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" placeholder="field_name" oninput="onOutputField(this,'name')" /></td>
+    <td>${typeSelect('string', "onOutputField(this,'type')")}</td>
+    <td><input type="text" placeholder="Description" oninput="onOutputField(this,'description')" /></td>
+    <td><button class="btn btn-ghost-danger" onclick="removeRow(this, null, false)">✕</button></td>`;
+  tbody.appendChild(tr);
+}
+
+function onOutputField(el, key) {
+  const row    = el.closest('tr');
+  const tbody  = row.parentElement;
+  const rowIdx = Array.from(tbody.rows).indexOf(row);
+  if (!state.output[rowIdx]) state.output[rowIdx] = {};
+  state.output[rowIdx][key] = el.value;
+  sync();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   SCENARIOS
+───────────────────────────────────────────────────────────── */
+function addScenario() {
+  state._scenarioSeq++;
+  const id = state._scenarioSeq;
+  state.scenarios.push({ id, name:'', input:'', output:'', description:'' });
+
+  const root = document.getElementById('scenariosRoot');
+  const div  = document.createElement('div');
+  div.className = 'scenario-card';
+  div.id = `sc-${id}`;
+  div.innerHTML = `
+    <div class="scenario-card-header">
+      <span class="scenario-card-title">Scenario #${id}</span>
+      <button class="btn btn-ghost-danger" onclick="removeScenario(${id})">✕ Remove</button>
+    </div>
+    <div class="fg">
+      <label>Scenario Name</label>
+      <input type="text" placeholder="e.g., Happy Path — Successful creation"
+        oninput="onScenario(${id},'name',this.value)" />
+    </div>
+    <div class="fg">
+      <label>Description (optional)</label>
+      <input type="text" placeholder="Brief description of this scenario"
+        oninput="onScenario(${id},'description',this.value)" />
+    </div>
+    <div class="row">
+      <div class="fg">
+        <label>Input (JSON)</label>
+        <textarea class="code" placeholder='{"key": "value"}'
+          oninput="onScenario(${id},'input',this.value)" style="min-height:90px;"></textarea>
+      </div>
+      <div class="fg">
+        <label>Expected Output (JSON)</label>
+        <textarea class="code" placeholder='{"result": "..."}'
+          oninput="onScenario(${id},'output',this.value)" style="min-height:90px;"></textarea>
+      </div>
+    </div>`;
+  root.appendChild(div);
+}
+
+function removeScenario(id) {
+  document.getElementById(`sc-${id}`).remove();
+  state.scenarios = state.scenarios.filter(s => s.id !== id);
+  sync();
+}
+
+function onScenario(id, key, value) {
+  const sc = state.scenarios.find(s => s.id === id);
+  if (sc) sc[key] = value;
+  sync();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   MERMAID
+───────────────────────────────────────────────────────────── */
+function syncMermaid() {
+  if (_mermaidTimer) clearTimeout(_mermaidTimer);
+  _mermaidTimer = setTimeout(renderMermaid, 600);
+}
+
+async function renderMermaid() {
+  const code = document.getElementById('businessLogic').value.trim();
+  const box  = document.getElementById('mermaidBox');
+  const diag = document.getElementById('diagPanel');
+
+  if (!code) {
+    box.innerHTML  = '<p>Diagram preview will appear here</p>';
+    diag.innerHTML = '<p style="color:var(--muted);font-size:13px;">Add flowchart code in section 5 to see the diagram</p>';
+    return;
+  }
+  try {
+    const uid = 'mmd-' + Date.now();
+    const { svg } = await mermaid.render(uid, code);
+    box.innerHTML  = svg;
+    diag.innerHTML = svg;
+  } catch (e) {
+    const msg = `<p style="color:#ef4444;font-size:12px;">⚠ Mermaid syntax error: ${esc(e.message)}</p>`;
+    box.innerHTML  = msg;
+    diag.innerHTML = msg;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   MARKDOWN GENERATOR
+───────────────────────────────────────────────────────────── */
+function generateMarkdown() {
+  const name   = v('featureName') || 'Untitled Feature';
+  const goal   = v('goal')        || '';
+  const bizLogic = document.getElementById('businessLogic').value.trim();
+
+  let md = `# Feature: ${name}\n\n`;
+
+  // Goal
+  md += `## Goal\n\n${goal}\n\n`;
+
+  // Inbound adapters
+  md += `## Inbound Adapters\n\n`;
+  if (state.inbound.length) {
+    state.inbound.forEach(id => {
+      const a   = INBOUND.find(x => x.id === id);
+      const cfg = state.payloads[id]?.config || {};
+      let detail = '';
+      switch (id) {
+        case 'http':
+          detail = ` — \`${cfg.method || 'POST'} ${cfg.path || '/api/endpoint'}\``;
+          break;
+        case 'rabbitmq':
+          if (cfg.exchange) detail += ` — Exchange: \`${cfg.exchange}\``;
+          if (cfg.queue)    detail += `, Queue: \`${cfg.queue}\``;
+          break;
+        case 'command':
+          if (cfg.name)         detail = ` — Command: \`${cfg.name}\``;
+          break;
+        case 'temporal':
+          if (cfg.workflowName) detail = ` — Workflow: \`${cfg.workflowName}\``;
+          break;
+        case 'mcp':
+          if (cfg.toolName)     detail = ` — Tool: \`${cfg.toolName}\``;
+          break;
+      }
+      md += `- ${a.icon} **${a.name}**${detail}\n`;
+    });
+  } else {
+    md += `- *(none selected)*\n`;
+  }
+  md += '\n';
+
+  // Input payloads
+  md += `## Input Payload\n\n`;
+  if (state.inbound.length) {
+    state.inbound.forEach(id => {
+      const a      = INBOUND.find(x => x.id === id);
+      const fields = (state.payloads[id]?.fields || []).filter(f => f.name);
+      md += `### ${a.icon} ${a.name} Input\n\n`;
+      if (fields.length) {
+        md += `| Field | Type | Required | Description |\n`;
+        md += `|-------|------|:--------:|-------------|\n`;
+        fields.forEach(f => {
+          md += `| \`${f.name}\` | \`${f.type || 'string'}\` | ${f.required !== false ? '✓' : '✗'} | ${f.description || ''} |\n`;
+        });
+      } else {
+        md += `*(no fields defined)*\n`;
+      }
+      md += '\n';
+    });
+  } else {
+    md += `*(no inbound adapters selected)*\n\n`;
+  }
+
+  // Outbound adapters
+  md += `## Outbound Adapters\n\n`;
+  if (state.outbound.length) {
+    state.outbound.forEach(id => {
+      const a = OUTBOUND.find(x => x.id === id);
+      md += `- ${a.icon} **${a.name}**\n`;
+    });
+  } else {
+    md += `- *(none selected)*\n`;
+  }
+  md += '\n';
+
+  // Business logic
+  md += `## Business Logic\n\n`;
+  if (bizLogic) {
+    md += `\`\`\`mermaid\n${bizLogic}\n\`\`\`\n\n`;
+  } else {
+    md += `*(no business logic defined)*\n\n`;
+  }
+
+  // Output payload
+  md += `## Output Payload\n\n`;
+  const outFields = state.output.filter(f => f.name);
+  if (outFields.length) {
+    md += `| Field | Type | Description |\n`;
+    md += `|-------|------|-------------|\n`;
+    outFields.forEach(f => {
+      md += `| \`${f.name}\` | \`${f.type || 'string'}\` | ${f.description || ''} |\n`;
+    });
+  } else {
+    md += `*(no output fields defined)*\n`;
+  }
+  md += '\n';
+
+  // Test scenarios
+  md += `## Test Scenarios\n\n`;
+  const validSc = state.scenarios.filter(s => s.name || s.input || s.output);
+  if (validSc.length) {
+    validSc.forEach((sc, i) => {
+      md += `### Scenario ${i + 1}: ${sc.name || 'Unnamed'}\n\n`;
+      if (sc.description) md += `${sc.description}\n\n`;
+      if (sc.input)  md += `**Input:**\n\`\`\`json\n${sc.input.trim()}\n\`\`\`\n\n`;
+      if (sc.output) md += `**Expected Output:**\n\`\`\`json\n${sc.output.trim()}\n\`\`\`\n\n`;
+    });
+  } else {
+    md += `*(no test scenarios defined)*\n`;
+  }
+
+  return md;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   PREVIEW SYNC
+───────────────────────────────────────────────────────────── */
+function sync() {
+  document.getElementById('mdPanel').textContent = generateMarkdown();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   TABS
+───────────────────────────────────────────────────────────── */
+function showTab(which) {
+  document.getElementById('tab-md').classList.toggle('active',   which === 'md');
+  document.getElementById('tab-diag').classList.toggle('active', which === 'diag');
+  document.getElementById('mdPanel').style.display   = which === 'md'   ? 'block' : 'none';
+  document.getElementById('diagPanel').style.display = which === 'diag' ? 'block' : 'none';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   COPY & DOWNLOAD
+───────────────────────────────────────────────────────────── */
+function copyMd(evt) {
+  navigator.clipboard.writeText(generateMarkdown()).then(() => {
+    const btn = evt?.currentTarget;
+    if (!btn) return;
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    btn.style.background = '#16a34a';
+    setTimeout(() => { btn.textContent = orig; btn.style.background = ''; }, 2200);
+  }).catch(() => {
+    // Clipboard access can fail in restricted origins such as file://
+    alert('Copy failed. Run this page from http://localhost (not file://) or copy text from the preview panel.');
+  });
+}
+
+function downloadMd() {
+  const md  = generateMarkdown();
+  const raw = v('featureName') || 'spec';
+  const fn  = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.md';
+  const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  const a   = Object.assign(document.createElement('a'), { href: url, download: fn });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   HELPERS
+───────────────────────────────────────────────────────────── */
+function v(id) { return document.getElementById(id)?.value ?? ''; }
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g,'&amp;').replace(/"/g,'&quot;')
+    .replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function typeSelect(selected, onchangeExpr) {
+  const opts = FIELD_TYPES.map(t =>
+    `<option${t === selected ? ' selected' : ''}>${t}</option>`).join('');
+  return `<select onchange="${onchangeExpr}">${opts}</select>`;
+}
+</script>
+</body>
+</html>
