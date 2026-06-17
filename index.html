@@ -4,29 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prabogo Spec Builder</title>
+  <link rel="icon" type="image/x-icon" href="https://prabogo.com/images/icon/favicon.ico" />
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --primary:       #2563eb;
-      --primary-dark:  #1d4ed8;
-      --success:       #16a34a;
-      --danger:        #dc2626;
-      --bg:            #f1f5f9;
+      --primary:       #2c3e50;
+      --primary-dark:  #1f2d3a;
+      --secondary:     #3498db;
+      --accent:        #e74c3c;
+      --success:       #2e9b56;
+      --danger:        #c0392b;
+      --bg:            #f8f9fa;
       --surface:       #ffffff;
-      --border:        #e2e8f0;
-      --text:          #0f172a;
-      --muted:         #64748b;
-      --radius:        10px;
+      --surface-soft:  #f4f7fb;
+      --border:        #dfe6ee;
+      --text:          #2d3748;
+      --muted:         #6b7c93;
+      --radius:        12px;
     }
 
     body {
       font-family: 'Inter', sans-serif;
       background: var(--bg);
       color: var(--text);
+      line-height: 1.6;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
@@ -34,17 +39,23 @@
 
     /* ── Header ─────────────────────────────── */
     .app-header {
-      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      background: linear-gradient(135deg, var(--primary) 0%, #3b556f 60%, var(--secondary) 100%);
       color: #fff;
-      padding: 18px 28px;
+      padding: 16px 28px;
       display: flex;
       align-items: center;
       gap: 14px;
       flex-shrink: 0;
-      box-shadow: 0 4px 20px rgba(37,99,235,.35);
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      box-shadow: 0 8px 28px rgba(44, 62, 80, .25);
       z-index: 10;
     }
-    .app-header-logo { font-size: 28px; }
+    .app-header-logo {
+      width: 40px;
+      height: 40px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
     .app-header h1  { font-size: 20px; font-weight: 700; }
     .app-header p   { font-size: 13px; opacity: .75; margin-top: 2px; }
 
@@ -54,6 +65,7 @@
       grid-template-columns: 1fr 1fr;
       flex: 1;
       overflow: hidden;
+      background: linear-gradient(180deg, #eff3f8 0%, #f8f9fa 100%);
     }
 
     .form-pane, .preview-pane {
@@ -63,9 +75,9 @@
 
     .form-pane   { padding: 24px 28px; }
     .preview-pane {
-      background: #1e293b;
+      background: linear-gradient(180deg, #223244 0%, #2c3e50 60%, #31465d 100%);
       padding: 24px 28px;
-      border-left: 1px solid #0f172a;
+      border-left: 1px solid rgba(255,255,255,.08);
       display: flex;
       flex-direction: column;
     }
@@ -77,7 +89,7 @@
       border-radius: var(--radius);
       padding: 20px 22px;
       margin-bottom: 18px;
-      box-shadow: 0 1px 4px rgba(0,0,0,.05);
+      box-shadow: 0 10px 24px rgba(44, 62, 80, .06);
     }
 
     .card-title {
@@ -91,7 +103,7 @@
 
     .card-number {
       width: 22px; height: 22px;
-      background: var(--primary);
+      background: linear-gradient(135deg, var(--secondary) 0%, #2f80c0 100%);
       color: #fff;
       border-radius: 50%;
       display: flex; align-items: center; justify-content: center;
@@ -113,19 +125,19 @@
       font-size: 13px;
       color: var(--text);
       background: var(--surface);
-      transition: border-color .2s, box-shadow .2s;
+      transition: border-color .2s, box-shadow .2s, background-color .2s;
       outline: none;
     }
     input[type="text"]:focus, select:focus, textarea:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+      border-color: var(--secondary);
+      box-shadow: 0 0 0 3px rgba(52,152,219,.14);
     }
     textarea { resize: vertical; min-height: 72px; }
     textarea.code {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'Fira Code', monospace;
       font-size: 12px;
       min-height: 140px;
-      background: #f8fafc;
+      background: var(--surface-soft);
     }
 
     .fg { margin-bottom: 14px; }
@@ -140,7 +152,7 @@
       align-items: center;
       gap: 8px;
       padding: 10px 14px;
-      border: 2px solid var(--border);
+      border: 1px solid var(--border);
       border-radius: 8px;
       cursor: pointer;
       transition: all .2s;
@@ -148,9 +160,9 @@
       font-size: 13px;
       font-weight: 500;
     }
-    .adapter-chip:hover { border-color: var(--primary); background: rgba(37,99,235,.04); }
-    .adapter-chip.on    { border-color: var(--primary); background: rgba(37,99,235,.08); }
-    .adapter-chip input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); }
+    .adapter-chip:hover { border-color: var(--secondary); background: rgba(52,152,219,.08); }
+    .adapter-chip.on    { border-color: var(--secondary); background: rgba(52,152,219,.14); }
+    .adapter-chip input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--secondary); }
     .chip-icon { font-size: 17px; }
 
     /* ── Payload sub-section ────────────────── */
@@ -159,7 +171,7 @@
       border-radius: 8px;
       padding: 16px;
       margin-bottom: 14px;
-      background: #fafbfc;
+      background: var(--surface-soft);
     }
     .payload-block-title {
       display: flex; align-items: center; gap: 8px;
@@ -176,7 +188,7 @@
     }
 
     .operation-block {
-      border: 1px dashed #cbd5e1;
+      border: 1px dashed #c9d5e3;
       border-radius: 8px;
       padding: 12px;
       margin-bottom: 12px;
@@ -205,13 +217,13 @@
       font-size: 11px; font-weight: 600; color: var(--muted);
       text-transform: uppercase; letter-spacing: .04em;
       padding: 6px 8px; text-align: left;
-      background: #f1f5f9; border: 1px solid var(--border);
+      background: #edf2f7; border: 1px solid var(--border);
     }
     .ftable td { padding: 4px 6px; border: 1px solid var(--border); vertical-align: middle; }
     .ftable td input, .ftable td select {
       width: 100%; border: none; outline: none; background: transparent; font-size: 12px; padding: 4px 6px;
     }
-    .ftable td input:focus { background: rgba(37,99,235,.06); border-radius: 4px; }
+    .ftable td input:focus { background: rgba(52,152,219,.08); border-radius: 4px; }
     .ftable td.center { text-align: center; }
     .ftable td input[type="checkbox"] { width: auto; }
 
@@ -223,36 +235,36 @@
       font-size: 12px;
     }
     .scenario-value-table td input:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 2px rgba(37,99,235,.12);
+      border-color: var(--secondary);
+      box-shadow: 0 0 0 2px rgba(52,152,219,.16);
       background: #fff;
     }
 
     /* ── Buttons ────────────────────────────── */
     .btn {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 7px 14px; border-radius: 7px; font-size: 12px;
-      font-weight: 500; cursor: pointer; border: none;
-      font-family: inherit; transition: all .15s;
+      padding: 8px 14px; border-radius: 8px; font-size: 12px;
+      font-weight: 600; cursor: pointer; border: none;
+      font-family: inherit; transition: all .2s ease;
     }
-    .btn-primary  { background: var(--primary); color: #fff; }
-    .btn-primary:hover  { background: var(--primary-dark); }
-    .btn-import { background: #0ea5e9; color: #fff; }
-    .btn-import:hover { background: #0284c7; }
+    .btn-primary  { background: var(--secondary); color: #fff; }
+    .btn-primary:hover  { background: #2f86c1; transform: translateY(-1px); }
+    .btn-import { background: #3b82f6; color: #fff; }
+    .btn-import:hover { background: #2563eb; transform: translateY(-1px); }
     .btn-success  { background: var(--success); color: #fff; }
-    .btn-success:hover  { filter: brightness(1.1); }
-    .btn-outline  { background: transparent; border: 1px solid var(--border); color: var(--muted); }
-    .btn-outline:hover  { border-color: var(--primary); color: var(--primary); }
+    .btn-success:hover  { background: #258548; transform: translateY(-1px); }
+    .btn-outline  { background: #fff; border: 1px solid var(--border); color: var(--primary); }
+    .btn-outline:hover  { border-color: var(--secondary); color: var(--secondary); }
     .btn-ghost-danger {
       background: transparent; border: 1px solid #fecaca;
       color: var(--danger); padding: 3px 7px; font-size: 11px;
     }
-    .btn-ghost-danger:hover { background: #fee2e2; }
+    .btn-ghost-danger:hover { background: #fde9e7; }
 
     /* ── Scenario ───────────────────────────── */
     .scenario-card {
       border: 1px solid var(--border);
-      border-radius: 8px; padding: 14px; margin-bottom: 12px; background: #fafbfc;
+      border-radius: 10px; padding: 14px; margin-bottom: 12px; background: var(--surface-soft);
     }
     .scenario-card-header {
       display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
@@ -275,21 +287,23 @@
     .preview-actions { display: flex; gap: 8px; }
 
     .tabs {
-      display: flex; gap: 2px; background: rgba(255,255,255,.1);
+      display: flex; gap: 2px; background: rgba(255,255,255,.12);
       border-radius: 7px; padding: 3px; margin-bottom: 14px;
+      border: 1px solid rgba(255,255,255,.14);
     }
     .tab {
       padding: 5px 16px; border-radius: 5px; font-size: 12px; font-weight: 500;
-      cursor: pointer; color: rgba(255,255,255,.55); transition: all .2s;
+      cursor: pointer; color: rgba(255,255,255,.66); transition: all .2s;
     }
-    .tab.active { background: #fff; color: var(--text); }
+    .tab.active { background: #fff; color: var(--primary); }
 
     .tab-body { flex: 1; overflow-y: auto; }
 
     #mdPanel {
-      background: rgba(255,255,255,.06); border-radius: 8px; padding: 16px;
-      font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.8;
-      color: #cbd5e1; white-space: pre-wrap; word-break: break-word;
+      background: rgba(255,255,255,.1); border-radius: 8px; padding: 16px;
+      border: 1px solid rgba(255,255,255,.12);
+      font-family: 'Fira Code', monospace; font-size: 11.5px; line-height: 1.8;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
     }
 
     #diagPanel {
@@ -305,18 +319,18 @@
 
     /* badge colors */
     .badge { display: inline-block; padding: 1px 7px; border-radius: 12px; font-size: 10px; font-weight: 700; }
-    .badge-http      { background: #dcfce7; color: #15803d; }
-    .badge-rabbitmq  { background: #ffedd5; color: #c2410c; }
-    .badge-command   { background: #ede9fe; color: #6d28d9; }
-    .badge-temporal  { background: #e0f2fe; color: #0369a1; }
-    .badge-mcp       { background: #fce7f3; color: #be185d; }
+    .badge-http      { background: #d9efff; color: #216fa5; }
+    .badge-rabbitmq  { background: #fde8d2; color: #9f5317; }
+    .badge-command   { background: #e8e2ff; color: #5840a0; }
+    .badge-temporal  { background: #dff2f6; color: #2b7d8c; }
+    .badge-mcp       { background: #fde4ef; color: #a63f76; }
   </style>
 </head>
 <body>
 
 <!-- Header -->
 <header class="app-header">
-  <span class="app-header-logo">📋</span>
+  <img src="https://prabogo.com/images/icon.png" alt="Prabogo Logo" class="app-header-logo" />
   <div>
     <h1>Prabogo Spec Builder</h1>
     <p>Generate spec-driven development documentation for your Prabogo features</p>
