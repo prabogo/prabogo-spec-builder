@@ -215,6 +215,19 @@
     .ftable td.center { text-align: center; }
     .ftable td input[type="checkbox"] { width: auto; }
 
+    .scenario-value-table td input {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    .scenario-value-table td input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(37,99,235,.12);
+      background: #fff;
+    }
+
     /* ── Buttons ────────────────────────────── */
     .btn {
       display: inline-flex; align-items: center; gap: 5px;
@@ -354,8 +367,9 @@
     <!-- 5. Business Logic -->
     <div class="card">
       <div class="card-title"><span class="card-number">5</span> Business Logic</div>
-      <p class="hint">Write a <a href="https://mermaid.js.org/syntax/flowchart.html" target="_blank" style="color:var(--primary);">Mermaid flowchart</a> — live diagram updates below</p>
-      <textarea class="code" id="businessLogic" oninput="syncMermaid(); sync()"></textarea>
+      <p class="hint">Define multiple business logic blocks. Each logic can accept input from multiple inbound adapters and has its own <a href="https://mermaid.js.org/syntax/flowchart.html" target="_blank" style="color:var(--primary);">Mermaid flowchart</a>.</p>
+      <div id="businessLogicRoot"></div>
+      <button class="btn btn-outline" onclick="addBusinessLogic()">+ Add Business Logic</button>
       <div class="mermaid-box" id="mermaidBox"><p>Diagram preview will appear here</p></div>
     </div>
 
@@ -424,7 +438,9 @@ const state = {
   inbound:  [],          // selected inbound adapter ids
   outbound: [],          // selected outbound adapter ids
   payloads: {},          // { [adapterId]: { operations:[{id,name,config,inputFields,outputFields}], _opSeq:number } }
-  scenarios:[],          // [ {id,name,description,adapterId,opId,inputValues:{},outputValues:{},inputPayload:'',outputPayload:''} ]
+  businessLogics: [],    // [ {id,name,sources:[adapterId],diagram} ]
+  _businessLogicSeq: 0,
+  scenarios:[],          // [ {id,name,description,adapterId,opId,inputValues:{},outputValues:{}} ]
   _scenarioSeq: 0,
 };
 
@@ -436,10 +452,11 @@ let _mermaidTimer = null;
 (function init() {
   buildAdapterGrid('inboundGrid',  INBOUND,  toggleInbound);
   buildAdapterGrid('outboundGrid', OUTBOUND, toggleOutbound);
+  addBusinessLogic();
   addScenario();
 
   // Default mermaid starter
-  document.getElementById('businessLogic').value =
+  state.businessLogics[0].diagram =
 `flowchart TD
     A[Receive Request] --> B{Validate Input}
     B -->|Valid| C[Process Business Logic]
@@ -448,6 +465,7 @@ let _mermaidTimer = null;
     E --> F[Build Response]
     F --> G[Return Success Response]`;
 
+  renderBusinessLogicSections();
   syncMermaid();
   sync();
 })();
@@ -480,6 +498,7 @@ function toggleInbound(id) {
     state.inbound = state.inbound.filter(x => x !== id);
   }
   renderPayloadSections();
+  renderBusinessLogicSections();
   refreshAllScenarioSelectors();
   sync();
 }
@@ -581,6 +600,7 @@ function addAdapterOperation(adapterId) {
   pld._opSeq = (pld._opSeq || 0) + 1;
   pld.operations.push(createOperation(adapterId, pld._opSeq));
   renderPayloadSections();
+  renderBusinessLogicSections();
   refreshAllScenarioSelectors();
   sync();
 }
@@ -594,6 +614,7 @@ function removeAdapterOperation(adapterId, opId) {
     pld.operations.push(createOperation(adapterId, pld._opSeq));
   }
   renderPayloadSections();
+  renderBusinessLogicSections();
   refreshAllScenarioSelectors();
   sync();
 }
@@ -663,6 +684,7 @@ function onOperationName(adapterId, opId, value) {
   const op = getOperation(adapterId, opId);
   if (!op) return;
   op.name = value;
+  renderBusinessLogicSections();
   refreshAllScenarioSelectors();
   sync();
 }
@@ -844,7 +866,7 @@ function removeRow(btn, adapterId, opId, fieldKind) {
 function addScenario() {
   state._scenarioSeq++;
   const id = state._scenarioSeq;
-  state.scenarios.push({ id, name:'', description:'', adapterId:'', opId:'', inputValues:{}, outputValues:{}, inputPayload:'', outputPayload:'' });
+  state.scenarios.push({ id, name:'', description:'', adapterId:'', opId:'', inputValues:{}, outputValues:{} });
 
   const root = document.getElementById('scenariosRoot');
   const div  = document.createElement('div');
@@ -883,19 +905,7 @@ function addScenario() {
         </select>
       </div>
     </div>
-    <div id="sc-fields-${id}"></div>
-    <div class="row" style="margin-top:16px;">
-      <div class="fg">
-        <label>Input Payload (JSON)</label>
-        <textarea class="code" placeholder='{"key": "value"}' style="min-height:100px;"
-          oninput="onScenario(${id},'inputPayload',this.value)"></textarea>
-      </div>
-      <div class="fg">
-        <label>Expected Output Payload (JSON)</label>
-        <textarea class="code" placeholder='{"result": "..."}' style="min-height:100px;"
-          oninput="onScenario(${id},'outputPayload',this.value)"></textarea>
-      </div>
-    </div>`;
+    <div id="sc-fields-${id}"></div>`;
   root.appendChild(div);
   renderScenarioFields(id);
 }
@@ -907,8 +917,6 @@ function onScenarioAdapterChange(scenarioId, adapterId) {
   sc.opId = '';
   sc.inputValues = {};
   sc.outputValues = {};
-  sc.inputPayload = '';
-  sc.outputPayload = '';
   updateScenarioEndpointOptions(scenarioId);
   renderScenarioFields(scenarioId);
   sync();
@@ -920,8 +928,6 @@ function onScenarioEndpointChange(scenarioId, opId) {
   sc.opId = opId ? parseInt(opId) : '';
   sc.inputValues = {};
   sc.outputValues = {};
-  sc.inputPayload = '';
-  sc.outputPayload = '';
   renderScenarioFields(scenarioId);
   sync();
 }
@@ -949,54 +955,50 @@ function renderScenarioFields(scenarioId) {
   const fieldsDiv = document.getElementById(`sc-fields-${scenarioId}`);
   if (!fieldsDiv) return;
 
-  fieldsDiv.innerHTML = '';
   updateScenarioEndpointOptions(scenarioId);
 
-  if (!sc.adapterId || !sc.opId) return;
+  if (!sc.adapterId || !sc.opId) {
+    fieldsDiv.innerHTML = '';
+    return;
+  }
 
   const op = getOperation(sc.adapterId, sc.opId);
-  if (!op) return;
+  if (!op) {
+    fieldsDiv.innerHTML = '';
+    return;
+  }
 
   const inputFields = (op.inputFields || []).filter(f => f.name);
   const outputFields = (op.outputFields || []).filter(f => f.name);
+  let html = '';
 
   if (inputFields.length) {
-    fieldsDiv.innerHTML += `<label style="margin-top:16px;margin-bottom:6px;font-weight:600;display:block;">Input Field Values (optional)</label>`;
-    fieldsDiv.innerHTML += `<table class="ftable"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>`;
-    inputFields.forEach(f => {
-      fieldsDiv.innerHTML += `
-        <tr>
-          <td><strong>${esc(f.name)}</strong></td>
-          <td><input type="text" placeholder="${esc(f.description || '')}" 
-            value="${esc(sc.inputValues[f.name] || '')}" 
-            oninput="onScenarioFieldChange(${scenarioId}, 'input', '${esc(f.name)}', this.value)" /></td>
-        </tr>`;
-    });
-    fieldsDiv.innerHTML += `</tbody></table>`;
+    const rows = inputFields.map(f => `
+      <tr>
+        <td><span style="font-size:11px;font-weight:600;color:var(--muted);">${esc(f.name)}</span></td>
+        <td><input type="text" placeholder="${esc(f.description || '')}"
+          value="${esc(sc.inputValues[f.name] || '')}"
+          oninput="onScenarioFieldChange(${scenarioId}, 'input', '${esc(f.name)}', this.value)" /></td>
+      </tr>`).join('');
+    html += `<label style="margin-top:16px;margin-bottom:6px;font-weight:600;display:block;">Input Field Values (optional)</label>`;
+    html += `<table class="ftable scenario-value-table"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>${rows}
+    </tbody></table>`;
   }
 
   if (outputFields.length) {
-    fieldsDiv.innerHTML += `<label style="margin-top:16px;margin-bottom:6px;font-weight:600;display:block;">Expected Output Field Values (optional)</label>`;
-    fieldsDiv.innerHTML += `<table class="ftable"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>`;
-    outputFields.forEach(f => {
-      fieldsDiv.innerHTML += `
-        <tr>
-          <td><strong>${esc(f.name)}</strong></td>
-          <td><input type="text" placeholder="${esc(f.description || '')}" 
-            value="${esc(sc.outputValues[f.name] || '')}" 
-            oninput="onScenarioFieldChange(${scenarioId}, 'output', '${esc(f.name)}', this.value)" /></td>
-        </tr>`;
-    });
-    fieldsDiv.innerHTML += `</tbody></table>`;
+    const rows = outputFields.map(f => `
+      <tr>
+        <td><span style="font-size:11px;font-weight:600;color:var(--muted);">${esc(f.name)}</span></td>
+        <td><input type="text" placeholder="${esc(f.description || '')}"
+          value="${esc(sc.outputValues[f.name] || '')}"
+          oninput="onScenarioFieldChange(${scenarioId}, 'output', '${esc(f.name)}', this.value)" /></td>
+      </tr>`).join('');
+    html += `<label style="margin-top:16px;margin-bottom:6px;font-weight:600;display:block;">Expected Output Field Values (optional)</label>`;
+    html += `<table class="ftable scenario-value-table"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>${rows}
+    </tbody></table>`;
   }
-  
-  // Restore payload textareas
-  setTimeout(() => {
-    const inputTa = document.querySelector(`#sc-${scenarioId} textarea[placeholder='{\"key\": \"value\"}']`);
-    const outputTa = document.querySelector(`#sc-${scenarioId} textarea[placeholder='{\"result\": \"...\"}']`);
-    if (inputTa) inputTa.value = sc.inputPayload || '';
-    if (outputTa) outputTa.value = sc.outputPayload || '';
-  }, 0);
+
+  fieldsDiv.innerHTML = html;
 }
 
 function refreshAllScenarioSelectors() {
@@ -1038,6 +1040,139 @@ function onScenario(id, key, value) {
 }
 
 /* ─────────────────────────────────────────────────────────────
+   BUSINESS LOGIC
+───────────────────────────────────────────────────────────── */
+function addBusinessLogic() {
+  state._businessLogicSeq++;
+  state.businessLogics.push({
+    id: state._businessLogicSeq,
+    name: '',
+    sources: [],
+    sourceEndpoints: {},
+    diagram: '',
+  });
+  renderBusinessLogicSections();
+  syncMermaid();
+  sync();
+}
+
+function removeBusinessLogic(id) {
+  state.businessLogics = state.businessLogics.filter(b => b.id !== id);
+  if (state.businessLogics.length === 0) addBusinessLogic();
+  renderBusinessLogicSections();
+  syncMermaid();
+  sync();
+}
+
+function onBusinessLogicField(id, key, value) {
+  const bl = state.businessLogics.find(x => x.id === id);
+  if (!bl) return;
+  bl[key] = value;
+  syncMermaid();
+  sync();
+}
+
+function toggleBusinessLogicSource(id, adapterId, checked) {
+  const bl = state.businessLogics.find(x => x.id === id);
+  if (!bl) return;
+  if (!Array.isArray(bl.sources)) bl.sources = [];
+  if (!bl.sourceEndpoints || typeof bl.sourceEndpoints !== 'object') bl.sourceEndpoints = {};
+  if (checked) {
+    if (!bl.sources.includes(adapterId)) bl.sources.push(adapterId);
+    if (!bl.sourceEndpoints[adapterId]) {
+      const ops = state.payloads[adapterId]?.operations || [];
+      bl.sourceEndpoints[adapterId] = ops[0]?.id ? String(ops[0].id) : '';
+    }
+  } else {
+    bl.sources = bl.sources.filter(x => x !== adapterId);
+    delete bl.sourceEndpoints[adapterId];
+  }
+  renderBusinessLogicSections();
+  sync();
+}
+
+function onBusinessLogicSourceEndpoint(id, adapterId, endpointId) {
+  const bl = state.businessLogics.find(x => x.id === id);
+  if (!bl) return;
+  if (!bl.sourceEndpoints || typeof bl.sourceEndpoints !== 'object') bl.sourceEndpoints = {};
+  bl.sourceEndpoints[adapterId] = endpointId;
+  sync();
+}
+
+function renderBusinessLogicSections() {
+  const root = document.getElementById('businessLogicRoot');
+  if (!root) return;
+  root.innerHTML = '';
+
+  state.businessLogics.forEach((bl, idx) => {
+    if (!Array.isArray(bl.sources)) bl.sources = [];
+    if (!bl.sourceEndpoints || typeof bl.sourceEndpoints !== 'object') bl.sourceEndpoints = {};
+    bl.sources = bl.sources.filter(src => state.inbound.includes(src));
+    Object.keys(bl.sourceEndpoints).forEach(adapterId => {
+      if (!bl.sources.includes(adapterId)) delete bl.sourceEndpoints[adapterId];
+    });
+
+    bl.sources.forEach(adapterId => {
+      const ops = state.payloads[adapterId]?.operations || [];
+      if (!ops.length) {
+        bl.sourceEndpoints[adapterId] = '';
+        return;
+      }
+      const hasSelected = ops.some(op => String(op.id) === String(bl.sourceEndpoints[adapterId] || ''));
+      if (!hasSelected) bl.sourceEndpoints[adapterId] = String(ops[0].id);
+    });
+
+    const card = document.createElement('div');
+    card.className = 'scenario-card';
+    card.innerHTML = `
+      <div class="scenario-card-header">
+        <span class="scenario-card-title">Logic #${idx + 1}</span>
+        <button class="btn btn-ghost-danger" onclick="removeBusinessLogic(${bl.id})">✕ Remove</button>
+      </div>
+      <div class="fg">
+        <label>Logic Name</label>
+        <input type="text" placeholder="e.g., Insert Product Logic" value="${esc(bl.name)}"
+          oninput="onBusinessLogicField(${bl.id}, 'name', this.value)" />
+      </div>
+      <div class="fg">
+        <label>Input Sources (multiple allowed)</label>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${state.inbound.length ? state.inbound.map(aid => {
+            const a = INBOUND.find(x => x.id === aid);
+            const checked = bl.sources.includes(aid) ? 'checked' : '';
+            const ops = state.payloads[aid]?.operations || [];
+            const endpointSelect = checked ? `
+              <div style="margin-top:8px;padding-left:26px;">
+                <label style="font-size:11px;">Endpoint</label>
+                <select onchange="onBusinessLogicSourceEndpoint(${bl.id}, '${aid}', this.value)">
+                  ${ops.map((op, opIdx) => {
+                    const opName = esc(op.name?.trim() || `Endpoint ${opIdx + 1}`);
+                    const selected = String(bl.sourceEndpoints[aid] || '') === String(op.id) ? ' selected' : '';
+                    return `<option value="${op.id}"${selected}>${opName}</option>`;
+                  }).join('')}
+                </select>
+              </div>` : '';
+            return `<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff;">
+              <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);font-size:13px;cursor:pointer;">
+                <input type="checkbox" ${checked} onchange="toggleBusinessLogicSource(${bl.id}, '${aid}', this.checked)" />
+                <span class="chip-icon">${a.icon}</span>
+                <span>${a.name}</span>
+              </label>
+              ${endpointSelect}
+            </div>`;
+          }).join('') : '<p style="color:var(--muted);font-size:12px;">Select inbound adapters in section 2 first.</p>'}
+        </div>
+      </div>
+      <div class="fg">
+        <label>Mermaid Flowchart</label>
+        <textarea class="code" placeholder="flowchart TD&#10;A[Start] --&gt; B[Process]"
+          oninput="onBusinessLogicField(${bl.id}, 'diagram', this.value)">${esc(bl.diagram)}</textarea>
+      </div>`;
+    root.appendChild(card);
+  });
+}
+
+/* ─────────────────────────────────────────────────────────────
    MERMAID
 ───────────────────────────────────────────────────────────── */
 function syncMermaid() {
@@ -1046,25 +1181,30 @@ function syncMermaid() {
 }
 
 async function renderMermaid() {
-  const code = document.getElementById('businessLogic').value.trim();
   const box  = document.getElementById('mermaidBox');
   const diag = document.getElementById('diagPanel');
+  const active = state.businessLogics.filter(bl => bl.diagram && bl.diagram.trim());
 
-  if (!code) {
+  if (!active.length) {
     box.innerHTML  = '<p>Diagram preview will appear here</p>';
     diag.innerHTML = '<p style="color:var(--muted);font-size:13px;">Add flowchart code in section 5 to see the diagram</p>';
     return;
   }
-  try {
-    const uid = 'mmd-' + Date.now();
-    const { svg } = await mermaid.render(uid, code);
-    box.innerHTML  = svg;
-    diag.innerHTML = svg;
-  } catch (e) {
-    const msg = `<p style="color:#ef4444;font-size:12px;">⚠ Mermaid syntax error: ${esc(e.message)}</p>`;
-    box.innerHTML  = msg;
-    diag.innerHTML = msg;
+
+  const previews = [];
+  for (let i = 0; i < active.length; i++) {
+    const bl = active[i];
+    const title = esc(bl.name || `Logic ${i + 1}`);
+    try {
+      const uid = `mmd-${bl.id}-${Date.now()}-${i}`;
+      const { svg } = await mermaid.render(uid, bl.diagram.trim());
+      previews.push(`<div style="margin-bottom:18px;"><h4 style="font-size:13px;margin-bottom:8px;color:#334155;">${title}</h4>${svg}</div>`);
+    } catch (e) {
+      previews.push(`<div style="margin-bottom:18px;"><h4 style="font-size:13px;margin-bottom:8px;color:#334155;">${title}</h4><p style="color:#ef4444;font-size:12px;">⚠ Mermaid syntax error: ${esc(e.message)}</p></div>`);
+    }
   }
+  box.innerHTML = previews.join('');
+  diag.innerHTML = previews.join('');
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -1073,7 +1213,7 @@ async function renderMermaid() {
 function generateMarkdown() {
   const name   = v('featureName') || 'Untitled Feature';
   const goal   = v('goal')        || '';
-  const bizLogic = document.getElementById('businessLogic').value.trim();
+  const businessLogics = state.businessLogics || [];
 
   let md = `# Feature: ${name}\n\n`;
 
@@ -1167,8 +1307,31 @@ function generateMarkdown() {
 
   // Business logic
   md += `## Business Logic\n\n`;
-  if (bizLogic) {
-    md += `\`\`\`mermaid\n${bizLogic}\n\`\`\`\n\n`;
+  const validLogic = businessLogics.filter(bl => bl.name?.trim() || bl.diagram?.trim() || (bl.sources || []).length);
+  if (validLogic.length) {
+    validLogic.forEach((bl, idx) => {
+      const logicName = bl.name?.trim() || `Logic ${idx + 1}`;
+      md += `### ${logicName}\n\n`;
+
+      const srcNames = (bl.sources || []).map(id => {
+        const adapter = INBOUND.find(a => a.id === id);
+        const opId = bl.sourceEndpoints?.[id];
+        const op = opId ? getOperation(id, parseInt(opId, 10)) : null;
+        const opName = op?.name?.trim() || (op ? `Endpoint ${(state.payloads[id]?.operations || []).findIndex(x => x.id === op.id) + 1}` : '(no endpoint)');
+        return adapter ? `${adapter.name} -> ${opName}` : '';
+      }).filter(Boolean);
+      if (srcNames.length) {
+        md += `**Input Sources:** ${srcNames.join(', ')}\n\n`;
+      } else {
+        md += `**Input Sources:** *(none selected)*\n\n`;
+      }
+
+      if (bl.diagram?.trim()) {
+        md += `\`\`\`mermaid\n${bl.diagram.trim()}\n\`\`\`\n\n`;
+      } else {
+        md += `*(no flowchart defined)*\n\n`;
+      }
+    });
   } else {
     md += `*(no business logic defined)*\n\n`;
   }
@@ -1187,23 +1350,14 @@ function generateMarkdown() {
         md += `**Adapter:** ${a.name} → ${opName}\n\n`;
       }
       
-      // Use full payload if provided, otherwise use field values
-      if (sc.inputPayload?.trim()) {
-        md += `**Input Payload:**\n\`\`\`json\n${sc.inputPayload.trim()}\n\`\`\`\n\n`;
-      } else {
-        const hasInput = Object.keys(sc.inputValues || {}).some(k => sc.inputValues[k]);
-        if (hasInput) {
-          md += `**Input Payload:**\n\`\`\`json\n${JSON.stringify(sc.inputValues, null, 2)}\n\`\`\`\n\n`;
-        }
+      const hasInput = Object.keys(sc.inputValues || {}).some(k => sc.inputValues[k]);
+      if (hasInput) {
+        md += `**Input Payload:**\n\`\`\`json\n${JSON.stringify(sc.inputValues, null, 2)}\n\`\`\`\n\n`;
       }
-      
-      if (sc.outputPayload?.trim()) {
-        md += `**Expected Output Payload:**\n\`\`\`json\n${sc.outputPayload.trim()}\n\`\`\`\n\n`;
-      } else {
-        const hasOutput = Object.keys(sc.outputValues || {}).some(k => sc.outputValues[k]);
-        if (hasOutput) {
-          md += `**Expected Output Payload:**\n\`\`\`json\n${JSON.stringify(sc.outputValues, null, 2)}\n\`\`\`\n\n`;
-        }
+
+      const hasOutput = Object.keys(sc.outputValues || {}).some(k => sc.outputValues[k]);
+      if (hasOutput) {
+        md += `**Expected Output Payload:**\n\`\`\`json\n${JSON.stringify(sc.outputValues, null, 2)}\n\`\`\`\n\n`;
       }
     });
   } else {
