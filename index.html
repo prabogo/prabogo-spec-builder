@@ -1671,7 +1671,9 @@ function parseFieldTable(block, startMarker, endMarker, minCols) {
     .filter(l => l.startsWith('|'))
     .filter(l => !/^\|\s*-+/.test(l))
     .map(line => line.split('|').slice(1, -1).map(c => c.trim()))
-    .filter(cells => cells.length >= minCols);
+    .filter(cells => cells.length >= minCols)
+    // Ignore markdown table header rows, e.g. | Field | Type | ... |
+    .filter(cells => stripTicks(cells[0]).toLowerCase() !== 'field');
 }
 
 function parseOperationHeading(adapterId, heading) {
