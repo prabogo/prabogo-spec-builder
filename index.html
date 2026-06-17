@@ -424,7 +424,7 @@ const state = {
   inbound:  [],          // selected inbound adapter ids
   outbound: [],          // selected outbound adapter ids
   payloads: {},          // { [adapterId]: { operations:[{id,name,config,inputFields,outputFields}], _opSeq:number } }
-  scenarios:[],          // [ {id,name,input,output,description} ]
+  scenarios:[],          // [ {id,name,description,adapterId,opId,inputValues:{},outputValues:{},inputPayload:'',outputPayload:''} ]
   _scenarioSeq: 0,
 };
 
@@ -480,6 +480,7 @@ function toggleInbound(id) {
     state.inbound = state.inbound.filter(x => x !== id);
   }
   renderPayloadSections();
+  refreshAllScenarioSelectors();
   sync();
 }
 
@@ -580,6 +581,7 @@ function addAdapterOperation(adapterId) {
   pld._opSeq = (pld._opSeq || 0) + 1;
   pld.operations.push(createOperation(adapterId, pld._opSeq));
   renderPayloadSections();
+  refreshAllScenarioSelectors();
   sync();
 }
 
@@ -592,6 +594,7 @@ function removeAdapterOperation(adapterId, opId) {
     pld.operations.push(createOperation(adapterId, pld._opSeq));
   }
   renderPayloadSections();
+  refreshAllScenarioSelectors();
   sync();
 }
 
@@ -660,6 +663,7 @@ function onOperationName(adapterId, opId, value) {
   const op = getOperation(adapterId, opId);
   if (!op) return;
   op.name = value;
+  refreshAllScenarioSelectors();
   sync();
 }
 
@@ -840,7 +844,7 @@ function removeRow(btn, adapterId, opId, fieldKind) {
 function addScenario() {
   state._scenarioSeq++;
   const id = state._scenarioSeq;
-  state.scenarios.push({ id, name:'', input:'', output:'', description:'' });
+  state.scenarios.push({ id, name:'', description:'', adapterId:'', opId:'', inputValues:{}, outputValues:{}, inputPayload:'', outputPayload:'' });
 
   const root = document.getElementById('scenariosRoot');
   const div  = document.createElement('div');
@@ -863,17 +867,162 @@ function addScenario() {
     </div>
     <div class="row">
       <div class="fg">
-        <label>Input (JSON)</label>
-        <textarea class="code" placeholder='{"key": "value"}'
-          oninput="onScenario(${id},'input',this.value)" style="min-height:90px;"></textarea>
+        <label>Inbound Adapter</label>
+        <select id="sc-adapter-${id}" onchange="onScenarioAdapterChange(${id}, this.value)">
+          <option value="">— Select adapter —</option>
+          ${state.inbound.map(aid => {
+            const a = INBOUND.find(x => x.id === aid);
+            return `<option value="${aid}">${a.name}</option>`;
+          }).join('')}
+        </select>
       </div>
       <div class="fg">
-        <label>Expected Output (JSON)</label>
-        <textarea class="code" placeholder='{"result": "..."}'
-          oninput="onScenario(${id},'output',this.value)" style="min-height:90px;"></textarea>
+        <label>Endpoint</label>
+        <select id="sc-endpoint-${id}" onchange="onScenarioEndpointChange(${id}, this.value)" disabled>
+          <option value="">— Select endpoint —</option>
+        </select>
+      </div>
+    </div>
+    <div id="sc-fields-${id}"></div>
+    <div class="row" style="margin-top:16px;">
+      <div class="fg">
+        <label>Input Payload (JSON)</label>
+        <textarea class="code" placeholder='{"key": "value"}' style="min-height:100px;"
+          oninput="onScenario(${id},'inputPayload',this.value)"></textarea>
+      </div>
+      <div class="fg">
+        <label>Expected Output Payload (JSON)</label>
+        <textarea class="code" placeholder='{"result": "..."}' style="min-height:100px;"
+          oninput="onScenario(${id},'outputPayload',this.value)"></textarea>
       </div>
     </div>`;
   root.appendChild(div);
+  renderScenarioFields(id);
+}
+
+function onScenarioAdapterChange(scenarioId, adapterId) {
+  const sc = state.scenarios.find(s => s.id === scenarioId);
+  if (!sc) return;
+  sc.adapterId = adapterId;
+  sc.opId = '';
+  sc.inputValues = {};
+  sc.outputValues = {};
+  sc.inputPayload = '';
+  sc.outputPayload = '';
+  updateScenarioEndpointOptions(scenarioId);
+  renderScenarioFields(scenarioId);
+  sync();
+}
+
+function onScenarioEndpointChange(scenarioId, opId) {
+  const sc = state.scenarios.find(s => s.id === scenarioId);
+  if (!sc) return;
+  sc.opId = opId ? parseInt(opId) : '';
+  sc.inputValues = {};
+  sc.outputValues = {};
+  sc.inputPayload = '';
+  sc.outputPayload = '';
+  renderScenarioFields(scenarioId);
+  sync();
+}
+
+function updateScenarioEndpointOptions(scenarioId) {
+  const sc = state.scenarios.find(s => s.id === scenarioId);
+  if (!sc) return;
+  const sel = document.getElementById(`sc-endpoint-${scenarioId}`);
+  if (!sel) return;
+  sel.disabled = !sc.adapterId;
+  sel.innerHTML = '<option value="">— Select endpoint —</option>';
+  if (sc.adapterId && state.payloads[sc.adapterId]) {
+    const ops = state.payloads[sc.adapterId].operations || [];
+    ops.forEach((op, idx) => {
+      const label = op.name?.trim() || `Endpoint ${idx + 1}`;
+      sel.innerHTML += `<option value="${op.id}">${label}</option>`;
+    });
+  }
+  sel.value = sc.opId ? String(sc.opId) : '';
+}
+
+function renderScenarioFields(scenarioId) {
+  const sc = state.scenarios.find(s => s.id === scenarioId);
+  if (!sc) return;
+  const fieldsDiv = document.getElementById(`sc-fields-${scenarioId}`);
+  if (!fieldsDiv) return;
+
+  fieldsDiv.innerHTML = '';
+  updateScenarioEndpointOptions(scenarioId);
+
+  if (!sc.adapterId || !sc.opId) return;
+
+  const op = getOperation(sc.adapterId, sc.opId);
+  if (!op) return;
+
+  const inputFields = (op.inputFields || []).filter(f => f.name);
+  const outputFields = (op.outputFields || []).filter(f => f.name);
+
+  if (inputFields.length) {
+    fieldsDiv.innerHTML += `<label style="margin-top:16px;margin-bottom:6px;font-weight:600;display:block;">Input Field Values (optional)</label>`;
+    fieldsDiv.innerHTML += `<table class="ftable"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>`;
+    inputFields.forEach(f => {
+      fieldsDiv.innerHTML += `
+        <tr>
+          <td><strong>${esc(f.name)}</strong></td>
+          <td><input type="text" placeholder="${esc(f.description || '')}" 
+            value="${esc(sc.inputValues[f.name] || '')}" 
+            oninput="onScenarioFieldChange(${scenarioId}, 'input', '${esc(f.name)}', this.value)" /></td>
+        </tr>`;
+    });
+    fieldsDiv.innerHTML += `</tbody></table>`;
+  }
+
+  if (outputFields.length) {
+    fieldsDiv.innerHTML += `<label style="margin-top:16px;margin-bottom:6px;font-weight:600;display:block;">Expected Output Field Values (optional)</label>`;
+    fieldsDiv.innerHTML += `<table class="ftable"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>`;
+    outputFields.forEach(f => {
+      fieldsDiv.innerHTML += `
+        <tr>
+          <td><strong>${esc(f.name)}</strong></td>
+          <td><input type="text" placeholder="${esc(f.description || '')}" 
+            value="${esc(sc.outputValues[f.name] || '')}" 
+            oninput="onScenarioFieldChange(${scenarioId}, 'output', '${esc(f.name)}', this.value)" /></td>
+        </tr>`;
+    });
+    fieldsDiv.innerHTML += `</tbody></table>`;
+  }
+  
+  // Restore payload textareas
+  setTimeout(() => {
+    const inputTa = document.querySelector(`#sc-${scenarioId} textarea[placeholder='{\"key\": \"value\"}']`);
+    const outputTa = document.querySelector(`#sc-${scenarioId} textarea[placeholder='{\"result\": \"...\"}']`);
+    if (inputTa) inputTa.value = sc.inputPayload || '';
+    if (outputTa) outputTa.value = sc.outputPayload || '';
+  }, 0);
+}
+
+function refreshAllScenarioSelectors() {
+  state.scenarios.forEach(sc => {
+    const adapterSel = document.getElementById(`sc-adapter-${sc.id}`);
+    if (adapterSel) {
+      adapterSel.innerHTML = '<option value="">— Select adapter —</option>';
+      state.inbound.forEach(aid => {
+        const a = INBOUND.find(x => x.id === aid);
+        if (a) adapterSel.innerHTML += `<option value="${aid}">${a.name}</option>`;
+      });
+      adapterSel.value = sc.adapterId || '';
+    }
+    updateScenarioEndpointOptions(sc.id);
+  });
+}
+
+function onScenarioFieldChange(scenarioId, fieldKind, fieldName, value) {
+  const sc = state.scenarios.find(s => s.id === scenarioId);
+  if (!sc) return;
+  if (fieldKind === 'input') {
+    sc.inputValues[fieldName] = value;
+  } else if (fieldKind === 'output') {
+    sc.outputValues[fieldName] = value;
+  }
+  sync();
 }
 
 function removeScenario(id) {
@@ -1026,13 +1175,36 @@ function generateMarkdown() {
 
   // Test scenarios
   md += `## Test Scenarios\n\n`;
-  const validSc = state.scenarios.filter(s => s.name || s.input || s.output);
+  const validSc = state.scenarios.filter(s => s.name && s.adapterId && s.opId);
   if (validSc.length) {
     validSc.forEach((sc, i) => {
-      md += `### Scenario ${i + 1}: ${sc.name || 'Unnamed'}\n\n`;
+      const a = INBOUND.find(x => x.id === sc.adapterId);
+      const op = getOperation(sc.adapterId, sc.opId);
+      md += `### Scenario ${i + 1}: ${sc.name}\n\n`;
       if (sc.description) md += `${sc.description}\n\n`;
-      if (sc.input)  md += `**Input:**\n\`\`\`json\n${sc.input.trim()}\n\`\`\`\n\n`;
-      if (sc.output) md += `**Expected Output:**\n\`\`\`json\n${sc.output.trim()}\n\`\`\`\n\n`;
+      if (a && op) {
+        const opName = op.name?.trim() || `Endpoint ${(state.payloads[sc.adapterId]?.operations || []).findIndex(o => o.id === sc.opId) + 1}`;
+        md += `**Adapter:** ${a.name} → ${opName}\n\n`;
+      }
+      
+      // Use full payload if provided, otherwise use field values
+      if (sc.inputPayload?.trim()) {
+        md += `**Input Payload:**\n\`\`\`json\n${sc.inputPayload.trim()}\n\`\`\`\n\n`;
+      } else {
+        const hasInput = Object.keys(sc.inputValues || {}).some(k => sc.inputValues[k]);
+        if (hasInput) {
+          md += `**Input Payload:**\n\`\`\`json\n${JSON.stringify(sc.inputValues, null, 2)}\n\`\`\`\n\n`;
+        }
+      }
+      
+      if (sc.outputPayload?.trim()) {
+        md += `**Expected Output Payload:**\n\`\`\`json\n${sc.outputPayload.trim()}\n\`\`\`\n\n`;
+      } else {
+        const hasOutput = Object.keys(sc.outputValues || {}).some(k => sc.outputValues[k]);
+        if (hasOutput) {
+          md += `**Expected Output Payload:**\n\`\`\`json\n${JSON.stringify(sc.outputValues, null, 2)}\n\`\`\`\n\n`;
+        }
+      }
     });
   } else {
     md += `*(no test scenarios defined)*\n`;
