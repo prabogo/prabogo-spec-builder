@@ -237,6 +237,8 @@
     }
     .btn-primary  { background: var(--primary); color: #fff; }
     .btn-primary:hover  { background: var(--primary-dark); }
+    .btn-import { background: #0ea5e9; color: #fff; }
+    .btn-import:hover { background: #0284c7; }
     .btn-success  { background: var(--success); color: #fff; }
     .btn-success:hover  { filter: brightness(1.1); }
     .btn-outline  { background: transparent; border: 1px solid var(--border); color: var(--muted); }
@@ -387,8 +389,10 @@
     <div class="preview-header">
       <h2>📄 Spec Preview</h2>
       <div class="preview-actions">
+        <input type="file" id="importFile" accept=".md,text/markdown" style="display:none;" onchange="onImportFile(event)" />
+        <button class="btn btn-import" onclick="document.getElementById('importFile').click()">📥 Import</button>
         <button class="btn btn-primary" onclick="copyMd(event)">📋 Copy</button>
-        <button class="btn btn-success" onclick="downloadMd()">⬇ Download</button>
+        <button class="btn btn-success" onclick="exportMd()">📤 Export</button>
       </div>
     </div>
 
@@ -863,10 +867,19 @@ function removeRow(btn, adapterId, opId, fieldKind) {
 /* ─────────────────────────────────────────────────────────────
    SCENARIOS
 ───────────────────────────────────────────────────────────── */
-function addScenario() {
+function addScenario(initialData = {}) {
   state._scenarioSeq++;
   const id = state._scenarioSeq;
-  state.scenarios.push({ id, name:'', description:'', adapterId:'', opId:'', inputValues:{}, outputValues:{} });
+  const scenario = {
+    id,
+    name: initialData.name || '',
+    description: initialData.description || '',
+    adapterId: initialData.adapterId || '',
+    opId: initialData.opId || '',
+    inputValues: initialData.inputValues || {},
+    outputValues: initialData.outputValues || {},
+  };
+  state.scenarios.push(scenario);
 
   const root = document.getElementById('scenariosRoot');
   const div  = document.createElement('div');
@@ -880,11 +893,13 @@ function addScenario() {
     <div class="fg">
       <label>Scenario Name</label>
       <input type="text" placeholder="e.g., Happy Path — Successful creation"
+        value="${esc(scenario.name)}"
         oninput="onScenario(${id},'name',this.value)" />
     </div>
     <div class="fg">
       <label>Description (optional)</label>
       <input type="text" placeholder="Brief description of this scenario"
+        value="${esc(scenario.description)}"
         oninput="onScenario(${id},'description',this.value)" />
     </div>
     <div class="row">
@@ -894,7 +909,8 @@ function addScenario() {
           <option value="">— Select adapter —</option>
           ${state.inbound.map(aid => {
             const a = INBOUND.find(x => x.id === aid);
-            return `<option value="${aid}">${a.name}</option>`;
+            const selected = scenario.adapterId === aid ? ' selected' : '';
+            return `<option value="${aid}"${selected}>${a.name}</option>`;
           }).join('')}
         </select>
       </div>
@@ -907,7 +923,21 @@ function addScenario() {
     </div>
     <div id="sc-fields-${id}"></div>`;
   root.appendChild(div);
+  updateScenarioEndpointOptions(id);
+  if (scenario.opId) {
+    const endpointSel = document.getElementById(`sc-endpoint-${id}`);
+    if (endpointSel) endpointSel.value = String(scenario.opId);
+  }
   renderScenarioFields(id);
+}
+
+function renderScenariosFromState() {
+  const items = [...state.scenarios];
+  state.scenarios = [];
+  state._scenarioSeq = 0;
+  const root = document.getElementById('scenariosRoot');
+  if (root) root.innerHTML = '';
+  items.forEach(sc => addScenario(sc));
 }
 
 function onScenarioAdapterChange(scenarioId, adapterId) {
@@ -1401,7 +1431,7 @@ function copyMd(evt) {
   });
 }
 
-function downloadMd() {
+function exportMd() {
   const md  = generateMarkdown();
   const raw = v('featureName') || 'spec';
   const fn  = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.md';
@@ -1409,6 +1439,158 @@ function downloadMd() {
   const a   = Object.assign(document.createElement('a'), { href: url, download: fn });
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function downloadMd() {
+  exportMd();
+}
+
+async function onImportFile(evt) {
+  const file = evt?.target?.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    importFromMarkdown(text);
+  } catch (err) {
+    alert(`Import failed: ${err?.message || 'unknown error'}`);
+  } finally {
+    evt.target.value = '';
+  }
+}
+
+function importFromMarkdown(md) {
+  const imported = parseImportedMarkdown(md);
+  applyImportedState(imported);
+}
+
+function applyImportedState(imported) {
+  document.getElementById('featureName').value = imported.featureName || '';
+  document.getElementById('goal').value = imported.goal || '';
+
+  state.inbound = [...imported.inbound];
+  state.outbound = [...imported.outbound];
+  state.payloads = imported.payloads;
+  state.businessLogics = imported.businessLogics.length ? imported.businessLogics : [{ id: 1, name: '', sources: [], sourceEndpoints: {}, diagram: '' }];
+  state._businessLogicSeq = Math.max(0, ...state.businessLogics.map(b => b.id || 0));
+  state.scenarios = imported.scenarios.length ? imported.scenarios : [{ id: 1, name: '', description: '', adapterId: '', opId: '', inputValues: {}, outputValues: {} }];
+  state._scenarioSeq = Math.max(0, ...state.scenarios.map(s => s.id || 0));
+
+  INBOUND.forEach(a => {
+    const chk = document.getElementById(`chk-${a.id}`);
+    const chip = document.getElementById(`chip-${a.id}`);
+    const on = state.inbound.includes(a.id);
+    if (chk) chk.checked = on;
+    if (chip) chip.classList.toggle('on', on);
+  });
+
+  OUTBOUND.forEach(a => {
+    const chk = document.getElementById(`chk-${a.id}`);
+    const chip = document.getElementById(`chip-${a.id}`);
+    const on = state.outbound.includes(a.id);
+    if (chk) chk.checked = on;
+    if (chip) chip.classList.toggle('on', on);
+  });
+
+  renderPayloadSections();
+  renderBusinessLogicSections();
+  renderScenariosFromState();
+  syncMermaid();
+  sync();
+}
+
+function parseImportedMarkdown(md) {
+  const featureName = (md.match(/^# Feature:\s*(.+)$/m)?.[1] || '').trim();
+  const goal = extractSection(md, 'Goal').trim();
+  const inboundSec = extractSection(md, 'Inbound Adapters');
+  const outboundSec = extractSection(md, 'Outbound Adapters');
+  const payloadSec = extractSection(md, 'Payload');
+  const bizSec = extractSection(md, 'Business Logic');
+  const scSec = extractSection(md, 'Test Scenarios');
+
+  const inbound = INBOUND.filter(a => inboundSec.includes(`**${a.name}**`)).map(a => a.id);
+  const outbound = OUTBOUND.filter(a => outboundSec.includes(`**${a.name}**`)).map(a => a.id);
+
+  const payloads = {};
+  inbound.forEach(adapterId => {
+    const adapter = INBOUND.find(a => a.id === adapterId);
+    const p = { _opSeq: 0, operations: [] };
+    const chunk = extractAdapterPayloadChunk(payloadSec, adapter.name);
+    const ops = splitHeadingSections(chunk, /^####\s+(.+)$/gm);
+
+    ops.forEach((sec, idx) => {
+      const parsedHead = parseOperationHeading(adapterId, sec.title.trim());
+      const inputRows = parseFieldTable(sec.body, '**Input Fields**', '**Output Fields**', 4);
+      const outputRows = parseFieldTable(sec.body, '**Output Fields**', '', 3);
+
+      const opId = idx + 1;
+      p.operations.push({
+        id: opId,
+        name: parsedHead.name,
+        config: parsedHead.config,
+        inputFields: inputRows.map(r => ({ name: stripTicks(r[0]), type: stripTicks(r[1]) || 'string', required: (r[2] || '').includes('✓'), description: r[3] || '' })),
+        outputFields: outputRows.map(r => ({ name: stripTicks(r[0]), type: stripTicks(r[1]) || 'string', description: r[2] || '' })),
+      });
+      p._opSeq = opId;
+    });
+
+    if (!p.operations.length) {
+      p._opSeq = 1;
+      p.operations.push(createOperation(adapterId, 1));
+    }
+    payloads[adapterId] = p;
+  });
+
+  const businessLogics = [];
+  splitHeadingSections(bizSec, /^###\s+(.+)$/gm).forEach((sec, idx) => {
+    const srcLine = sec.body.match(/\*\*Input Sources:\*\*\s*(.+)/)?.[1]?.trim() || '';
+    const sources = [];
+    const sourceEndpoints = {};
+    if (srcLine && !srcLine.includes('*(none selected)*')) {
+      srcLine.split(/,\s*/).forEach(pair => {
+        const m = pair.match(/^(.*?)\s*(?:->|→)\s*(.+)$/);
+        if (!m) return;
+        const adapterName = m[1].trim();
+        const endpointName = m[2].trim();
+        const adapter = INBOUND.find(a => a.name === adapterName);
+        if (!adapter) return;
+        const opId = findOperationId(adapter.id, endpointName, payloads);
+        if (opId) {
+          if (!sources.includes(adapter.id)) sources.push(adapter.id);
+          sourceEndpoints[adapter.id] = String(opId);
+        }
+      });
+    }
+
+    const diagram = sec.body.match(/```mermaid\n([\s\S]*?)\n```/)?.[1]?.trim() || '';
+    businessLogics.push({ id: idx + 1, name: sec.title.trim(), sources, sourceEndpoints, diagram });
+  });
+
+  const scenarios = [];
+  splitHeadingSections(scSec, /^###\s+Scenario\s+\d+:\s+(.+)$/gm).forEach((sec, idx) => {
+    const adapterMatch = sec.body.match(/\*\*Adapter:\*\*\s*(.+?)\s*(?:→|->)\s*(.+)/);
+    const adapter = adapterMatch ? INBOUND.find(a => a.name === adapterMatch[1].trim()) : null;
+    const opId = adapter && adapterMatch ? findOperationId(adapter.id, adapterMatch[2].trim(), payloads) : '';
+
+    const inJson = safeJsonParse(sec.body.match(/\*\*Input Payload:\*\*\s*\n```json\n([\s\S]*?)\n```/)?.[1]);
+    const outJson = safeJsonParse(sec.body.match(/\*\*Expected Output Payload:\*\*\s*\n```json\n([\s\S]*?)\n```/)?.[1]);
+
+    const firstMetaPos = [sec.body.indexOf('**Adapter:**'), sec.body.indexOf('**Input Payload:**'), sec.body.indexOf('**Expected Output Payload:**')]
+      .filter(p => p >= 0)
+      .sort((a, b) => a - b)[0];
+    const description = (firstMetaPos >= 0 ? sec.body.slice(0, firstMetaPos) : '').trim();
+
+    scenarios.push({
+      id: idx + 1,
+      name: sec.title.trim(),
+      description,
+      adapterId: adapter?.id || '',
+      opId: opId || '',
+      inputValues: inJson && typeof inJson === 'object' ? inJson : {},
+      outputValues: outJson && typeof outJson === 'object' ? outJson : {},
+    });
+  });
+
+  return { featureName, goal, inbound, outbound, payloads, businessLogics, scenarios };
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -1426,6 +1608,122 @@ function typeSelect(selected, onchangeExpr) {
   const opts = FIELD_TYPES.map(t =>
     `<option${t === selected ? ' selected' : ''}>${t}</option>`).join('');
   return `<select onchange="${onchangeExpr}">${opts}</select>`;
+}
+
+function escapeRegExp(s) {
+  return String(s ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractSection(md, title) {
+  const re = new RegExp(`^##\\s+${escapeRegExp(title)}\\s*$([\\s\\S]*?)(?=^##\\s+|(?![\\s\\S]))`, 'm');
+  return (md.match(re)?.[1] || '').trim();
+}
+
+function splitHeadingSections(text, headingRegex) {
+  const out = [];
+  const matches = Array.from((text || '').matchAll(headingRegex));
+  matches.forEach((m, idx) => {
+    const start = m.index + m[0].length;
+    const end = idx + 1 < matches.length ? matches[idx + 1].index : text.length;
+    out.push({
+      title: m[1] || '',
+      body: text.slice(start, end).trim(),
+    });
+  });
+  return out;
+}
+
+function extractAdapterPayloadChunk(payloadSection, adapterName) {
+  const re = new RegExp(`^###\\s+.*${escapeRegExp(adapterName)}\\s+Payload\\s*$([\\s\\S]*?)(?=^###\\s+.*\\s+Payload\\s*$|(?![\\s\\S]))`, 'm');
+  return (payloadSection.match(re)?.[1] || '').trim();
+}
+
+function stripTicks(s) {
+  return String(s ?? '').trim().replace(/^`/, '').replace(/`$/, '');
+}
+
+function parseFieldTable(block, startMarker, endMarker, minCols) {
+  const start = block.indexOf(startMarker);
+  if (start < 0) return [];
+
+  let part = block.slice(start + startMarker.length);
+  if (endMarker) {
+    const end = part.indexOf(endMarker);
+    if (end >= 0) part = part.slice(0, end);
+  }
+
+  return part
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l.startsWith('|'))
+    .filter(l => !/^\|\s*-+/.test(l))
+    .map(line => line.split('|').slice(1, -1).map(c => c.trim()))
+    .filter(cells => cells.length >= minCols);
+}
+
+function parseOperationHeading(adapterId, heading) {
+  const config = defaultConfig(adapterId);
+  let name = heading;
+  const parts = heading.split(' — ');
+  if (parts.length > 1) {
+    name = parts[0].trim();
+    const details = parts.slice(1).join(' — ');
+
+    if (adapterId === 'http') {
+      const m = details.match(/`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`/i);
+      if (m) {
+        config.method = m[1].toUpperCase();
+        config.path = m[2].trim();
+      }
+    }
+
+    if (adapterId === 'rabbitmq') {
+      const ex = details.match(/Exchange:\s*`([^`]+)`/i);
+      const q = details.match(/Queue:\s*`([^`]+)`/i);
+      if (ex) config.exchange = ex[1].trim();
+      if (q) config.queue = q[1].trim();
+    }
+
+    if (adapterId === 'command') {
+      const m = details.match(/Command:\s*`([^`]+)`/i);
+      if (m) config.name = m[1].trim();
+    }
+
+    if (adapterId === 'temporal') {
+      const m = details.match(/Workflow:\s*`([^`]+)`/i);
+      if (m) config.workflowName = m[1].trim();
+    }
+
+    if (adapterId === 'mcp') {
+      const m = details.match(/Tool:\s*`([^`]+)`/i);
+      if (m) config.toolName = m[1].trim();
+    }
+  }
+  return { name: name || 'Endpoint', config };
+}
+
+function findOperationId(adapterId, endpointLabel, payloads) {
+  const ops = payloads?.[adapterId]?.operations || [];
+  if (!ops.length) return '';
+
+  const direct = ops.find(op => (op.name || '').trim() === endpointLabel);
+  if (direct) return direct.id;
+
+  const idxMatch = endpointLabel.match(/^Endpoint\s+(\d+)$/i);
+  if (idxMatch) {
+    const idx = parseInt(idxMatch[1], 10) - 1;
+    if (idx >= 0 && idx < ops.length) return ops[idx].id;
+  }
+  return '';
+}
+
+function safeJsonParse(raw) {
+  if (!raw || !raw.trim()) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
 }
 
 function operationDetailText(adapterId, cfg) {
